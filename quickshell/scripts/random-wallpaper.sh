@@ -1,7 +1,8 @@
-#!/usr/bin/env bash
-# Pick a random wallpaper from ~/Pictures/Wallpapers (same folder and file types as the picker)
-# and apply it, without opening the wallpaper picker. Never picks the one that is already set.
 set -u
+
+if [[ "${1:-}" == "online" ]]; then
+  exec qs ipc call onlinewp random
+fi
 
 DIR="${WALLPAPER_DIR:-$HOME/Pictures/Wallpapers}"
 STATE="${XDG_CONFIG_HOME:-$HOME/.config}/wallpaper/current"

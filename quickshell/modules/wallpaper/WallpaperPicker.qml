@@ -7,6 +7,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import Qt.labs.folderlistmodel
 import qs.common
+import qs.services
 
 Scope {
     id: host
@@ -31,6 +32,10 @@ Scope {
             readonly property int panelHeight: Math.min(Math.round((screen?.height ?? 1080) * 0.52), 600)
             readonly property int sideMargin: Math.max(0, Math.round(((screen?.width ?? 1920) - panelWidth) / 2))
             readonly property int thumbSize: 130
+            readonly property real thumbH: thumbSize - 26
+            readonly property real tilePad: Math.round(7 * u)
+            readonly property real labelH: Math.round(12 * u)
+            readonly property real tileH: tilePad + thumbH + Math.round(4 * u) + labelH + tilePad
             readonly property real u: Theme.u
             readonly property int columns: Math.max(3, Math.floor((panelWidth - 60 * u) / (thumbSize + 14)))
 
@@ -69,6 +74,11 @@ Scope {
 
             property int selectedIndex: 0
             property string statusMsg: ""
+
+            property string tab: Prefs.wallpaperTab
+            property int onlineIndex: 0
+            property bool closeOnApplied: false
+            readonly property int onlineCount: OnlineWallpaper.model.count
 
             property var thumbStatus: ({})
             property var thumbQueue: []
@@ -166,6 +176,42 @@ Scope {
                 })
             }
 
+            function focusActiveGrid() {
+                if (tab === "online") onlineGrid.forceActiveFocus()
+                else grid.forceActiveFocus()
+            }
+
+            function switchTab(name) {
+                if (tab === name) return
+                tab = name
+                Prefs.set("wallpaperTab", name)
+                if (name === "online" && OnlineWallpaper.model.count === 0 && !OnlineWallpaper.loading)
+                    OnlineWallpaper.search()
+                Qt.callLater(focusActiveGrid)
+            }
+
+            function moveOnline(delta) {
+                var n = OnlineWallpaper.model.count
+                if (n === 0) return
+                onlineIndex = Math.max(0, Math.min(n - 1, onlineIndex + delta))
+                if (onlineIndex >= n - columns * 2) OnlineWallpaper.loadMore()
+            }
+
+            function applyOnline(idx) {
+                if (idx < 0 || idx >= OnlineWallpaper.model.count || OnlineWallpaper.applying) return
+                closeOnApplied = true
+                OnlineWallpaper.apply(OnlineWallpaper.model.get(idx).full)
+            }
+
+            Connections {
+                target: OnlineWallpaper
+                function onApplyingChanged() {
+                    if (OnlineWallpaper.applying || !root.closeOnApplied) return
+                    root.closeOnApplied = false
+                    if (!OnlineWallpaper.statusBad) host.open = false
+                }
+            }
+
             function applyWallpaper(idx) {
                 if (idx < 0 || idx >= folderModel.count) return
                     var path = folderModel.get(idx, "filePath")
@@ -222,18 +268,42 @@ Scope {
 
                         TitleBadge {
                             title: "Wallpaper"
-                            subtitle: folderModel.count > 0 ? (folderModel.count + " items") : "No files found"
+                            subtitle: root.tab === "online"
+                                ? (root.onlineCount > 0 ? (root.onlineCount + " online")
+                                                        : (OnlineWallpaper.loading ? "Loading..." : "No results"))
+                                : (folderModel.count > 0 ? (folderModel.count + " items") : "No files found")
+                        }
+
+                        Row {
+                            spacing: 4 * root.u
+
+                            GlassButton {
+                                icon: "folder"
+                                text: "Local"
+                                selected: root.tab === "local"
+                                onClicked: root.switchTab("local")
+                            }
+                            GlassButton {
+                                icon: "wifi"
+                                text: "Online"
+                                selected: root.tab === "online"
+                                onClicked: root.switchTab("online")
+                            }
                         }
 
                         Item { Layout.fillWidth: true }
 
-                        StatusPill { text: root.statusMsg; good: true }
+                        StatusPill {
+                            text: root.tab === "online" ? OnlineWallpaper.status : root.statusMsg
+                            good: root.tab !== "online" || !OnlineWallpaper.statusBad
+                            bad: root.tab === "online" && OnlineWallpaper.statusBad
+                        }
                     }
 
                     Text {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        visible: folderModel.count === 0
+                        visible: root.tab === "local" && folderModel.count === 0
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         text: "No wallpapers found.\n\nPlace images/videos in:\n~/Pictures/Wallpapers\nor ~/Wallpapers"
@@ -248,10 +318,10 @@ Scope {
                         id: grid
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        visible: folderModel.count > 0
+                        visible: root.tab === "local" && folderModel.count > 0
                         clip: true
                         cellWidth: Math.floor(width / Math.max(1, root.columns))
-                        cellHeight: root.thumbSize + 32
+                        cellHeight: Math.round(root.tileH + 6 * root.u)
                         model: folderModel
                         currentIndex: root.selectedIndex
                         focus: true
@@ -274,6 +344,9 @@ Scope {
                         Keys.onPressed: function(event) {
                             if (event.key === Qt.Key_Escape) {
                                 host.open = false
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_Tab) {
+                                root.switchTab("online")
                                 event.accepted = true
                             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                                 root.applyWallpaper(root.selectedIndex)
@@ -340,17 +413,17 @@ Scope {
                                 id: tile
                                 anchors.centerIn: parent
                                 width: root.thumbSize
-                                height: root.thumbSize + 22
+                                height: root.tileH
                                 scale: del.isSelected ? 1.045 : 1
                                 Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
 
                                 RoundedImage {
                                     id: thumb
                                     anchors.top: parent.top
-                                    anchors.topMargin: 6 * root.u
+                                    anchors.topMargin: root.tilePad
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     width: root.thumbSize - 10
-                                    height: root.thumbSize - 26
+                                    height: root.thumbH
                                     radius: 10 * root.u
                                     decodeSize: 320
                                     source: del.tStatus === "ready" ? del.cachedThumb : ""
@@ -408,6 +481,8 @@ Scope {
                                     anchors.topMargin: 4 * root.u
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     width: root.thumbSize - 10
+                                    height: root.labelH
+                                    verticalAlignment: Text.AlignVCenter
                                     text: del.fileName
                                     color: Theme.ink
                                     opacity: del.isSelected ? 1 : 0.65
@@ -432,15 +507,201 @@ Scope {
                             }
                         }
                     }
+
+                    RowLayout {
+                        visible: root.tab === "online"
+                        Layout.fillWidth: true
+                        spacing: 8 * root.u
+
+                        GlassField {
+                            id: onlineField
+                            Layout.fillWidth: true
+                            placeholder: "Search wallpapers"
+                            Component.onCompleted: text = OnlineWallpaper.query
+                            onAccepted: {
+                                root.onlineIndex = 0
+                                OnlineWallpaper.search(text)
+                                root.focusActiveGrid()
+                            }
+                            onKeyPressed: event => {
+                                if (event.key === Qt.Key_Escape || event.key === Qt.Key_Down) {
+                                    root.focusActiveGrid()
+                                    event.accepted = true
+                                } else if (event.key === Qt.Key_Tab) {
+                                    root.switchTab("local")
+                                    event.accepted = true
+                                }
+                            }
+                        }
+
+                        Repeater {
+                            model: [
+                                { label: "Top", value: "toplist" },
+                                { label: "Random", value: "random" },
+                                { label: "Latest", value: "date_added" },
+                                { label: "Views", value: "views" }
+                            ]
+
+                            GlassButton {
+                                required property var modelData
+                                text: modelData.label
+                                selected: OnlineWallpaper.sorting === modelData.value
+                                onClicked: {
+                                    OnlineWallpaper.sorting = modelData.value
+                                    root.onlineIndex = 0
+                                    OnlineWallpaper.search(onlineField.text)
+                                    root.focusActiveGrid()
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        visible: root.tab === "online" && root.onlineCount === 0
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: OnlineWallpaper.loading ? "Loading..."
+                            : (OnlineWallpaper.statusBad ? OnlineWallpaper.status
+                                                         : "No results.\n\nType a search and press Enter.")
+                        color: Theme.ink
+                        opacity: 0.6
+                        font.family: Theme.font
+                        font.pixelSize: Math.round(10 * root.u)
+                        wrapMode: Text.WordWrap
+                    }
+
+                    GridView {
+                        id: onlineGrid
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        visible: root.tab === "online" && root.onlineCount > 0
+                        clip: true
+                        cellWidth: Math.floor(width / Math.max(1, root.columns))
+                        cellHeight: Math.round(root.tileH + 6 * root.u)
+                        model: OnlineWallpaper.model
+                        currentIndex: root.onlineIndex
+                        keyNavigationWraps: false
+                        boundsBehavior: Flickable.StopAtBounds
+                        cacheBuffer: cellHeight * 8
+
+                        highlightMoveDuration: 170
+                        highlight: Item {
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: 3 * root.u
+                                radius: 14 * root.u
+                                color: Theme.inkA(0.14)
+                                border.width: 2
+                                border.color: Theme.accent1
+                            }
+                        }
+
+                        onAtYEndChanged: if (atYEnd && count > 0) OnlineWallpaper.loadMore()
+
+                        Keys.onPressed: function(event) {
+                            if (event.key === Qt.Key_Escape) {
+                                host.open = false
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_Tab) {
+                                root.switchTab("local")
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_Slash) {
+                                onlineField.focusInput()
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                root.applyOnline(root.onlineIndex)
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_Left) {
+                                root.moveOnline(-1)
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_Right) {
+                                root.moveOnline(1)
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_Up) {
+                                root.moveOnline(-root.columns)
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_Down) {
+                                root.moveOnline(root.columns)
+                                event.accepted = true
+                            }
+                        }
+
+                        delegate: Item {
+                            id: odel
+                            width: onlineGrid.cellWidth
+                            height: onlineGrid.cellHeight
+
+                            required property int index
+                            required property string thumb
+                            required property string full
+                            required property string res
+
+                            readonly property bool isSelected: index === root.onlineIndex
+
+                            Item {
+                                anchors.centerIn: parent
+                                width: root.thumbSize
+                                height: root.tileH
+                                scale: odel.isSelected ? 1.045 : 1
+                                Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
+
+                                RoundedImage {
+                                    id: othumb
+                                    anchors.top: parent.top
+                                    anchors.topMargin: root.tilePad
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: root.thumbSize - 10
+                                    height: root.thumbH
+                                    radius: 10 * root.u
+                                    decodeSize: 320
+                                    source: odel.thumb
+                                    placeholderA: "#8fa0c8"
+                                    placeholderB: "#4b5a82"
+                                    opacity: hasImage ? 1 : 0.75
+                                    Behavior on opacity { NumberAnimation { duration: 300 } }
+                                }
+
+                                Text {
+                                    anchors.top: othumb.bottom
+                                    anchors.topMargin: 4 * root.u
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: root.thumbSize - 10
+                                    height: root.labelH
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: odel.res
+                                    color: Theme.ink
+                                    opacity: odel.isSelected ? 1 : 0.65
+                                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                                    font.family: Theme.font
+                                    font.pixelSize: Math.round(8.5 * root.u)
+                                    elide: Text.ElideMiddle
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.onlineIndex = odel.index
+                                    root.applyOnline(odel.index)
+                                }
+                                onEntered: root.onlineIndex = odel.index
+                            }
+                        }
+                    }
                 }
             }
 
             Component.onCompleted: {
                 mkdirProc.running = true
                 rescan()
-                Qt.callLater(function() {
-                    grid.forceActiveFocus()
-                })
+                if (tab === "online" && OnlineWallpaper.model.count === 0 && !OnlineWallpaper.loading)
+                    OnlineWallpaper.search()
+                Qt.callLater(focusActiveGrid)
             }
         }
     }

@@ -35,6 +35,10 @@ ColumnLayout {
         Quickshell.execDetached(["bash", page.applyScript, page.isVideo(path) ? "video" : "image", path])
     }
 
+    function searchOnline() {
+        OnlineWallpaper.search(onlineQuery.text)
+    }
+
     FileView {
         path: (Quickshell.env("XDG_CONFIG_HOME") || (page.home + "/.config")) + "/wallpaper/current"
         watchChanges: true
@@ -60,20 +64,139 @@ ColumnLayout {
                 onClicked: Quickshell.execDetached(["bash", page.randomScript])
             }
             GlassButton {
+                icon: "sparkle"
+                text: "Random (online)"
+                enabled: !OnlineWallpaper.applying
+                onClicked: OnlineWallpaper.random()
+            }
+            GlassButton {
                 icon: "image"
                 text: "Open wallpaper panel"
                 onClicked: UiState.openWallpaperFromSettings()
             }
         }
+    }
+
+    Card {
+        title: "Online wallpapers"
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Math.round(8 * page.u)
+
+            GlassField {
+                id: onlineQuery
+                Layout.fillWidth: true
+                placeholder: "Search wallpapers"
+                Component.onCompleted: text = OnlineWallpaper.query
+                onAccepted: page.searchOnline()
+            }
+            GlassButton {
+                primary: true
+                icon: "search"
+                text: OnlineWallpaper.model.count > 0 ? "Search" : "Browse"
+                enabled: !OnlineWallpaper.loading
+                onClicked: page.searchOnline()
+            }
+        }
+
+        Choice {
+            options: [
+                { label: "Top", value: "toplist" },
+                { label: "Random", value: "random" },
+                { label: "Latest", value: "date_added" },
+                { label: "Most viewed", value: "views" }
+            ]
+            current: OnlineWallpaper.sorting
+            onPicked: value => {
+                OnlineWallpaper.sorting = value
+                page.searchOnline()
+            }
+        }
 
         Text {
+            visible: OnlineWallpaper.status !== ""
             Layout.fillWidth: true
-            text: "Super + Shift + R random wallpaper."
-            color: Theme.ink
-            opacity: 0.6
+            text: OnlineWallpaper.status
+            color: OnlineWallpaper.statusBad ? Theme.warn : Theme.ink
+            opacity: OnlineWallpaper.statusBad ? 1 : 0.7
             wrapMode: Text.WordWrap
             font.family: Theme.font
-            font.pixelSize: Math.round(9 * page.u)
+            font.pixelSize: Math.round(9.5 * page.u)
+        }
+
+        GridView {
+            id: onlineGrid
+            visible: OnlineWallpaper.model.count > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.round(270 * page.u)
+            clip: true
+            model: OnlineWallpaper.model
+            cellWidth: Math.floor(width / 2)
+            cellHeight: Math.round(cellWidth * 0.6)
+            boundsBehavior: Flickable.StopAtBounds
+            onAtYEndChanged: if (atYEnd && count > 0) OnlineWallpaper.loadMore()
+
+            delegate: Item {
+                id: onCell
+
+                required property string wid
+                required property string thumb
+                required property string full
+                required property string res
+
+                width: GridView.view.cellWidth
+                height: GridView.view.cellHeight
+
+                readonly property real pad: Math.round(4 * page.u)
+
+                RoundedImage {
+                    anchors.fill: parent
+                    anchors.margins: onCell.pad
+                    radius: Math.round(12 * page.u)
+                    decodeSize: 360
+                    source: onCell.thumb
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.bottom: parent.bottom
+                    anchors.margins: onCell.pad + Math.round(6 * page.u)
+                    width: resLabel.implicitWidth + Math.round(10 * page.u)
+                    height: Math.round(14 * page.u)
+                    radius: height / 2
+                    color: "#0d0d0f"
+                    opacity: 0.8
+
+                    Text {
+                        id: resLabel
+                        anchors.centerIn: parent
+                        text: onCell.res
+                        color: "white"
+                        font.family: Theme.font
+                        font.pixelSize: Math.round(7 * page.u)
+                        font.bold: true
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: onCell.pad
+                    radius: Math.round(12 * page.u)
+                    color: "transparent"
+                    border.width: onMa.containsMouse ? 2 : 0
+                    border.color: Theme.accent1
+                }
+
+                MouseArea {
+                    id: onMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: !OnlineWallpaper.applying
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: OnlineWallpaper.apply(onCell.full)
+                }
+            }
         }
     }
 

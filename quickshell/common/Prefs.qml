@@ -73,6 +73,8 @@ Singleton {
     property int nightStart: 1260
     property int nightEnd: 360
 
+    property string wallpaperTab: "local"
+
     readonly property var _schema: ({
         glass:        { t: "enum", v: ["auto", "light", "dark"] },
         accent:       { t: "hex" },
@@ -132,7 +134,8 @@ Singleton {
         nightTemp:    { t: "num", min: 2500, max: 6500, int: true },
         nightSchedule:{ t: "bool" },
         nightStart:   { t: "num", min: 0, max: 1439, int: true },
-        nightEnd:     { t: "num", min: 0, max: 1439, int: true }
+        nightEnd:     { t: "num", min: 0, max: 1439, int: true },
+        wallpaperTab: { t: "enum", v: ["local", "online"] }
     })
 
     readonly property string dir: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/glassveil"

@@ -28,6 +28,7 @@ ShellRoot {
         HyprLook.init()
         UsbMonitor.init()
         NoteStore.init()
+        OnlineWallpaper.init()
     }
 
     Variants {
