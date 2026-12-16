@@ -18,6 +18,10 @@ Singleton {
     readonly property int maxToasts: Prefs.notifMax
     readonly property ListModel toastModel: toastStore
 
+    signal sweepRequested()
+    property bool sweeping: false
+    readonly property int sweepMs: 780
+
     ListModel { id: toastStore }
 
     readonly property var all: server.trackedNotifications.values.slice().reverse()
@@ -86,6 +90,22 @@ Singleton {
         const list = server.trackedNotifications.values.slice()
         toastStore.clear()
         for (let i = 0; i < list.length; i++) list[i].dismiss()
+    }
+
+    function sweepAll() {
+        if (root.sweeping || root.count === 0) return
+        root.sweeping = true
+        root.sweepRequested()
+        sweepTimer.restart()
+    }
+
+    Timer {
+        id: sweepTimer
+        interval: root.sweepMs
+        onTriggered: {
+            root.sweeping = false
+            root.clearAll()
+        }
     }
 
     Connections {

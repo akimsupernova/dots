@@ -267,15 +267,38 @@ FocusScope {
                     spacing: 10 * root.u
 
                     Item {
+                        id: notifArea
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+
+                        ListModel { id: notifStore }
+
+                        function syncNotifs() {
+                            const list = Notifs.all
+                            const ids = new Set(list.map(n => n.id))
+
+                            for (let i = notifStore.count - 1; i >= 0; i--)
+                                if (!ids.has(notifStore.get(i).nid)) notifStore.remove(i)
+
+                            for (let i = 0; i < list.length; i++) {
+                                if (i < notifStore.count && notifStore.get(i).nid === list[i].id) continue
+                                notifStore.insert(i, { nid: list[i].id })
+                            }
+                        }
+
+                        Component.onCompleted: notifArea.syncNotifs()
+
+                        Connections {
+                            target: Notifs
+                            function onAllChanged() { notifArea.syncNotifs() }
+                        }
 
                         ListView {
                             id: notifView
                             anchors.fill: parent
                             clip: true
-                            spacing: 6 * root.u
-                            model: Notifs.all
+                            spacing: 0
+                            model: notifStore
                             boundsBehavior: Flickable.StopAtBounds
 
                             add: Transition {
@@ -287,15 +310,73 @@ FocusScope {
 
                             delegate: Item {
                                 id: del
-                                required property var modelData
-                                width: notifView.width
-                                height: card.implicitHeight
 
-                                NotifCard {
-                                    id: card
+                                required property int index
+                                required property int nid
+                                readonly property var notif: Notifs.byId(del.nid)
+                                readonly property real gap: 6 * root.u
+
+                                property real swipe: 0
+                                property real collapse: 0
+                                property bool leaving: false
+                                property bool sweeping: false
+
+                                function leave(delayMs, bySweep) {
+                                    if (del.leaving) return
+                                    del.leaving = true
+                                    del.sweeping = bySweep
+                                    exitDelay.duration = delayMs
+                                    exitAnim.start()
+                                }
+
+                                Connections {
+                                    target: Notifs
+                                    function onSweepRequested() {
+                                        del.leave(Math.min(del.index, 7) * 45, true)
+                                    }
+                                }
+
+                                width: notifView.width
+                                height: Math.max(0, (cardLoader.item ? cardLoader.item.implicitHeight + del.gap : 0) * (1 - del.collapse))
+                                clip: del.collapse > 0
+
+                                Loader {
+                                    id: cardLoader
                                     width: parent.width
-                                    notif: del.modelData
-                                    onCloseRequested: Notifs.dismiss(del.modelData)
+                                    active: del.notif !== null
+                                    enabled: !del.leaving
+                                    opacity: 1 - del.swipe
+                                    transform: Translate { x: del.swipe * notifView.width * 0.7 }
+
+                                    sourceComponent: NotifCard {
+                                        notif: del.notif
+                                        onCloseRequested: del.leave(0, false)
+                                    }
+                                }
+
+                                SequentialAnimation {
+                                    id: exitAnim
+
+                                    PauseAnimation { id: exitDelay }
+                                    NumberAnimation {
+                                        target: del
+                                        property: "swipe"
+                                        to: 1
+                                        duration: 240
+                                        easing.type: Easing.InCubic
+                                    }
+                                    NumberAnimation {
+                                        target: del
+                                        property: "collapse"
+                                        to: 1
+                                        duration: 180
+                                        easing.type: Easing.OutCubic
+                                    }
+                                    ScriptAction {
+                                        script: {
+                                            if (!del.sweeping && del.notif) Notifs.dismiss(del.notif)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -303,8 +384,9 @@ FocusScope {
                         Column {
                             anchors.centerIn: parent
                             spacing: 6 * root.u
-                            visible: Notifs.count === 0
-                            opacity: 0.5
+                            visible: opacity > 0
+                            opacity: Notifs.count === 0 ? 0.5 : 0
+                            Behavior on opacity { NumberAnimation { duration: 250 } }
 
                             Icon {
                                 anchors.horizontalCenter: parent.horizontalCenter
@@ -367,7 +449,7 @@ FocusScope {
                             Layout.preferredHeight: Math.round(30 * root.u)
                             radius: height / 2
                             color: Theme.inkA(clrMa.containsMouse ? 0.2 : 0.1)
-                            opacity: Notifs.count > 0 ? 1 : 0.4
+                            opacity: Notifs.count > 0 && !Notifs.sweeping ? 1 : 0.4
                             Icon {
                                 anchors.centerIn: parent
                                 name: "trash"
@@ -378,9 +460,9 @@ FocusScope {
                                 id: clrMa
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                enabled: Notifs.count > 0
+                                enabled: Notifs.count > 0 && !Notifs.sweeping
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: Notifs.clearAll()
+                                onClicked: Notifs.sweepAll()
                             }
                         }
                     }
