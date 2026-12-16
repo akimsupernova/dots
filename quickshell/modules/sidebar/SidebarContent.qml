@@ -313,6 +313,7 @@ FocusScope {
 
                                 required property int index
                                 required property int nid
+
                                 readonly property var notif: Notifs.byId(del.nid)
                                 readonly property real gap: 6 * root.u
 
@@ -512,12 +513,34 @@ FocusScope {
                         Layout.fillHeight: true
 
                         CalendarPanel {
+                            id: calPage
+
+                            readonly property bool isCurrent: root.tab === "calendar"
+                            property real slide: calPage.isCurrent ? 0 : -1
+
                             anchors.fill: parent
-                            visible: root.tab === "calendar"
+                            visible: opacity > 0.01
+                            enabled: calPage.isCurrent
+                            opacity: calPage.isCurrent ? 1 : 0
+                            transform: Translate { x: calPage.slide * 14 * root.u }
+
+                            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on slide { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                         }
                         PomodoroPanel {
+                            id: timerPage
+
+                            readonly property bool isCurrent: root.tab === "timer"
+                            property real slide: timerPage.isCurrent ? 0 : 1
+
                             anchors.fill: parent
-                            visible: root.tab === "timer"
+                            visible: opacity > 0.01
+                            enabled: timerPage.isCurrent
+                            opacity: timerPage.isCurrent ? 1 : 0
+                            transform: Translate { x: timerPage.slide * 14 * root.u }
+
+                            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on slide { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                         }
                     }
                 }
@@ -558,12 +581,12 @@ FocusScope {
 
         Loader {
             anchors.fill: parent
-            active: root.dialog === "wifi"
+            active: root.dialog === "wifi" || (root.dialog === "" && dlg.visible && dlg.shown === "wifi")
             sourceComponent: WifiList {}
         }
         Loader {
             anchors.fill: parent
-            active: root.dialog === "bluetooth"
+            active: root.dialog === "bluetooth" || (root.dialog === "" && dlg.visible && dlg.shown === "bluetooth")
             sourceComponent: BluetoothList {}
         }
     }

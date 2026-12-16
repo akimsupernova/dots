@@ -37,7 +37,9 @@ Row {
         }
 
         Rectangle {
-            visible: si.badge
+            scale: si.badge ? 1 : 0
+            visible: scale > 0.01
+            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
             width: 6
             height: 6
             radius: 3
@@ -80,24 +82,37 @@ Row {
         onClicked: UiState.toggleSidebar()
     }
 
-    Row {
-        visible: Pomodoro.running
+    Item {
+        id: pomo
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 4
+        width: Pomodoro.running ? pomoRow.implicitWidth : 0
+        height: pomoRow.implicitHeight
+        visible: width > 0.5
+        opacity: Pomodoro.running ? 1 : 0
+        clip: true
 
-        Icon {
+        Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: 160 } }
+
+        Row {
+            id: pomoRow
             anchors.verticalCenter: parent.verticalCenter
-            name: "timer"
-            size: 13
-            color: Theme.accent1
-        }
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: Pomodoro.clock
-            color: Theme.ink
-            font.family: Theme.font
-            font.pixelSize: Theme.fontSize - 1
-            font.bold: true
+            spacing: 4
+
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                name: "timer"
+                size: 13
+                color: Theme.accent1
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Pomodoro.clock
+                color: Theme.ink
+                font.family: Theme.font
+                font.pixelSize: Theme.fontSize - 1
+                font.bold: true
+            }
         }
     }
 }

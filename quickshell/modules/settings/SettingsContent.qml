@@ -106,6 +106,20 @@ FocusScope {
                 Loader {
                     id: pageLoader
                     width: scroll.width
+
+                    property real enter: 1
+                    opacity: pageLoader.enter
+                    transform: Translate { y: (1 - pageLoader.enter) * 10 * root.u }
+
+                    NumberAnimation {
+                        id: pageIn
+                        target: pageLoader
+                        property: "enter"
+                        from: 0
+                        to: 1
+                        duration: 220
+                        easing.type: Easing.OutCubic
+                    }
                     sourceComponent: ({
                         appearance: appearanceC,
                         clock: clockC,
@@ -117,7 +131,10 @@ FocusScope {
                         screen: screenC,
                         about: aboutC
                     })[root.tab]
-                    onLoaded: scroll.contentY = 0
+                    onLoaded: {
+                        scroll.contentY = 0
+                        pageIn.restart()
+                    }
                 }
             }
         }
