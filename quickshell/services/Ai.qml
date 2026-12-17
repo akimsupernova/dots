@@ -8,14 +8,14 @@ Singleton {
     id: root
 
     readonly property var providers: ({
-        openai:     { name: "OpenAI",     kind: "openai",    url: "https://api.openai.com/v1/chat/completions",        model: "gpt-4o-mini" },
+        openai:     { name: "OpenAI",     kind: "openai",    url: "https://api.openai.com/v1/chat/completions",        model: "gpt-6-luna" },
         anthropic:  { name: "Claude",     kind: "anthropic", url: "https://api.anthropic.com/v1/messages",             model: "claude-sonnet-5-5" },
         gemini:     { name: "Gemini",     kind: "gemini",    url: "https://generativelanguage.googleapis.com/v1beta/models", model: "gemini-3.8-flash" },
-        openrouter: { name: "OpenRouter", kind: "openai",    url: "https://openrouter.ai/api/v1/chat/completions",     model: "openai/gpt-4o-mini" },
-        groq:       { name: "Groq",       kind: "openai",    url: "https://api.groq.com/openai/v1/chat/completions",   model: "llama-3.3-70b-versatile" },
-        deepseek:   { name: "DeepSeek",   kind: "openai",    url: "https://api.deepseek.com/chat/completions",         model: "deepseek-chat" },
+        openrouter: { name: "OpenRouter", kind: "openai",    url: "https://openrouter.ai/api/v1/chat/completions",     model: "openrouter/auto" },
+        groq:       { name: "Groq",       kind: "openai",    url: "https://api.groq.com/openai/v1/chat/completions",   model: "qwen/qwen3.6-27b" },
+        deepseek:   { name: "DeepSeek",   kind: "openai",    url: "https://api.deepseek.com/chat/completions",         model: "deepseek-flash" },
         mistral:    { name: "Mistral",    kind: "openai",    url: "https://api.mistral.ai/v1/chat/completions",        model: "mistral-small-latest" },
-        xai:        { name: "xAI Grok",   kind: "openai",    url: "https://api.x.ai/v1/chat/completions",              model: "grok-3-mini" },
+        xai:        { name: "xAI Grok",   kind: "openai",    url: "https://api.x.ai/v1/chat/completions",              model: "grok-4.3" },
         ollama:     { name: "Ollama",     kind: "ollama",    url: "http://localhost:11434/api/chat",                   model: "llama3.2", keyless: true }
     })
     readonly property var providerIds: Object.keys(providers)
@@ -26,11 +26,11 @@ Singleton {
 
     readonly property var outCaps: ({
         openai: 16384, anthropic: 32000, gemini: 65536, openrouter: 0, groq: 32768,
-        deepseek: 8192, mistral: 0, xai: 0, ollama: -1
+        deepseek: 32768, mistral: 0, xai: 0, ollama: -1
     })
     readonly property var histChars: ({
         openai: 300000, anthropic: 500000, gemini: 800000, openrouter: 200000, groq: 150000,
-        deepseek: 150000, mistral: 100000, xai: 300000
+        deepseek: 400000, mistral: 100000, xai: 300000
     })
 
     readonly property string sysPrompt:
@@ -47,7 +47,8 @@ Singleton {
         "Do not invent any other links. " +
         "FILES: when the user asks you to create, edit, fix, rewrite or convert a file, output the COMPLETE final file " +
         "in exactly one fenced code block per file and put the file name in the opening fence, like ```qml filename=AiPanel.qml " +
-        "(use the real name of the attached file when you edit one). The panel shows each of these blocks as a file attachment " +
+        "(use the real name of the attached file when you edit one). If the file itself contains triple backticks (for example a Markdown file), " +
+        "open and close it with a longer fence of four or more backticks. The panel shows each of these blocks as a file attachment " +
         "card with a Save button and does NOT show the code, so never repeat, quote or summarize the code in your text. " +
         "After the block, explain in a few plain sentences what you changed and why. " +
         "Do not print diffs or partial snippets of a file unless the user explicitly asks to see the code. " +
@@ -108,7 +109,7 @@ Singleton {
         let s = sysPrompt + _userPrompt() + _contextPrompt()
         if (wantsCode)
             s += " The user asked to see the code, so show it in normal fenced code blocks WITHOUT filename= and do not make file attachments."
-        s += " Today is " + Qt.formatDateTime(d, "dddd, d MMMM yyyy, HH:mm") +
+        s += " Today is " + Qt.formatDate(d, "dddd, d MMMM yyyy") +
              " (the current year is " + y + "). Your training data is older than today, so never assume " +
              "the current year is the last one you remember."
         if (webState === "on") {
@@ -171,6 +172,9 @@ Singleton {
     property string think: "on"
     property var toolsOk: ({})
     property var capLearned: ({})
+    property var reasonBad: ({})
+    property bool _retryShown: false
+    property var _cxhr: null
     property string active: ""
     property var messages: []
     property bool busy: false
@@ -264,6 +268,7 @@ Singleton {
     }
 
     property bool _vaultWarned: false
+    property bool _cfgBroken: false
     function _vaultWarn(what, reason) {
         if (root._vaultWarned) return
         root._vaultWarned = true
@@ -273,6 +278,7 @@ Singleton {
     }
 
     function _save() {
+        if (root._cfgBroken) return
         cfgVault.save(JSON.stringify({ active: root.active, keys: root.keys, models: root.models, urls: root.urls,
                                        web: root.web, ctx: root.ctx, maxTokens: root.maxTokens, think: root.think,
                                        imageModel: root.imageModel }))
@@ -292,7 +298,11 @@ Singleton {
             root.think = ["on", "off", "low", "medium", "high"].indexOf(j.think) >= 0 ? j.think : "on"
             root.imageModel = typeof j.imageModel === "string" ? j.imageModel : ""
             root.active = (j.active && providers[j.active]) ? j.active : ""
-        } catch (e) {}
+        } catch (e) {
+            root._cfgBroken = true
+            _vaultWarn("AI settings", "the decrypted file is not valid JSON")
+            return
+        }
         if (!root.active) root.active = providerIds.find(id => !!root.keys[id]) ?? ""
         if (root.messages.length === 0) {
             if (root.active)
@@ -361,8 +371,10 @@ Singleton {
             const cur = Array.isArray(j.current) ? j.current : []
             if (cur.length > 0 && root.messages.filter(m => m.role !== "system").length === 0)
                 root.messages = cur
-        } catch (e) {}
-        root._chatsReady = true
+            root._chatsReady = true
+        } catch (e) {
+            _vaultWarn("chat history", "the decrypted file is not valid JSON")
+        }
     }
 
     Timer {
@@ -376,7 +388,7 @@ Singleton {
             .find(x => x.role === "assistant" && !x.pending && !x.error && x.text)
         if (!m) return false
         copyProc.running = false
-        copyProc.command = ["wl-copy", m.text]
+        copyProc.command = ["wl-copy", "--", String(m.text)]
         copyProc.running = true
         return true
     }
@@ -386,7 +398,7 @@ Singleton {
     function copyText(t) {
         if (!t) return
         copyProc.running = false
-        copyProc.command = ["wl-copy", String(t)]
+        copyProc.command = ["wl-copy", "--", String(t)]
         copyProc.running = true
     }
 
@@ -475,9 +487,15 @@ Singleton {
         _sys("Web search **" + (root.web.on ? "on" : "off") + "**" + (root.web.on ? " · backend `" + root.web.backend + "`" : ""))
     }
 
+    function _chr(n) {
+        try { return (n > 0 && n <= 0x10FFFF) ? String.fromCodePoint(n) : "" } catch (e) { return "" }
+    }
     function _unent(t) {
-        return String(t).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-            .replace(/&quot;/g, "\"").replace(/&#x27;|&#39;/g, "'").replace(/&nbsp;/g, " ")
+        return String(t)
+            .replace(/&#x([0-9a-f]+);/gi, (m, h) => root._chr(parseInt(h, 16)))
+            .replace(/&#(\d+);/g, (m, d) => root._chr(parseInt(d, 10)))
+            .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&apos;/g, "'")
+            .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
     }
     function _strip(t) { return _unent(String(t).replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim() }
 
@@ -650,16 +668,45 @@ Singleton {
         if (!host) return cb("", "only http(s) URLs can be fetched")
         if (_privateHost(host)) return cb("", "blocked: local and private addresses cannot be fetched")
         if (d > 3) return cb("", "too many redirects")
+        resolveProc.cb = cb
+        resolveProc.url = url
+        resolveProc.depth = d
+        resolveProc.host = host
+        resolveProc.running = false
+        resolveProc.command = ["getent", "ahosts", host]
+        resolveProc.running = true
+    }
+
+    function _resolveDone(raw) {
+        const cb = resolveProc.cb
+        if (!cb) return
+        resolveProc.cb = null
+        const url = resolveProc.url
+        const host = resolveProc.host
+        const ips = []
+        for (const ln of String(raw).split("\n")) {
+            const ip = ln.trim().split(/\s+/)[0]
+            if (ip && ips.indexOf(ip) < 0) ips.push(ip)
+        }
+        if (ips.length === 0) return cb("", "could not resolve " + host)
+        if (ips.some(ip => _privateIp(ip))) return cb("", "blocked: the address resolved to a local or private network")
+        const v4 = ips.find(ip => /^\d+\.\d+\.\d+\.\d+$/.test(ip))
+        const pm = url.match(/^https?:\/\/[^\/?#]*:(\d+)(?:[\/?#]|$)/i)
+        const port = pm ? pm[1] : (/^https:/i.test(url) ? "443" : "80")
+        _startFetch(url, resolveProc.depth, cb, v4 ? ["--resolve", host + ":" + port + ":" + v4] : [])
+    }
+
+    function _startFetch(url, d, cb, pin) {
         fetchProc.cb = cb
         fetchProc.url = url
         fetchProc.depth = d
         fetchProc.running = false
         fetchProc.command = ["curl", "-sS", "--max-time", "15", "--max-filesize", "3000000",
-            "--proto", "=http,https",
+            "--proto", "=http,https"].concat(pin).concat([
             "-A", "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0",
             "-H", "Accept: text/html,text/plain;q=0.9,*/*;q=0.5",
             "-o", "-", "-w", "\n__GV__%{http_code}|%{redirect_url}|%{remote_ip}|%{content_type}",
-            url]
+            url])
         fetchProc.running = true
     }
 
@@ -679,7 +726,7 @@ Singleton {
         const ctype = (t[3] || "").toLowerCase()
         if (code >= 300 && code < 400 && redir) return _fetchPage(redir, cb, depth + 1)
         if (!(code >= 200 && code < 300)) return cb("", "HTTP " + (code || "error"))
-        if (_privateIp(ip)) return cb("", "blocked: the address resolved to a local or private network")
+        if (ip !== "" && _privateIp(ip)) return cb("", "blocked: the address resolved to a local or private network")
         if (!/html|text|json|xml/.test(ctype)) return cb("", "not a text page (" + (ctype || "unknown type") + ")")
         let text = /html/.test(ctype) ? _htmlToText(body) : body.trim()
         if (text.length > 6000) text = text.slice(0, 6000) + "\n[truncated]"
@@ -736,6 +783,10 @@ Singleton {
         let o = null
         try { o = JSON.parse(line) } catch (e) { return }
         const a = root._acc
+        if ((o.t === "text" || o.t === "think") && root._retryShown) {
+            root._retryShown = false
+            root.streamStatus = ""
+        }
         if (o.t === "text") {
             if (root._thinkT0 > 0 && root._thinkT1 === 0) root._thinkT1 = Date.now()
             a.text += o.d
@@ -749,6 +800,9 @@ Singleton {
         } else if (o.t === "end") {
             a.reason = o.reason || "stop"
             _endStream()
+        } else if (o.t === "retry") {
+            root._retryShown = true
+            root.streamStatus = "Server busy (" + o.status + "), retrying in " + Math.round(o.wait) + "s…"
         } else if (o.t === "error") {
             a.error = String(o.msg || "error")
             a.status = o.status || 0
@@ -777,6 +831,7 @@ Singleton {
         root._onEnd = onEnd
         root._streaming = true
         root._dirty = false
+        root._retryShown = false
         root._sid++
         const p = streamComp.createObject(root, {
             sid: root._sid,
@@ -793,6 +848,8 @@ Singleton {
         ddgProc.cb = null
         fetchProc.running = false
         fetchProc.cb = null
+        resolveProc.running = false
+        resolveProc.cb = null
         searchTimeout.stop()
         if (root._sxhr) root._sxhr.abort()
     }
@@ -823,7 +880,6 @@ Singleton {
         const key = id + "|" + modelOf(id)
         if (root.capLearned[key] !== undefined) return root.capLearned[key]
         if (root.maxTokens > 0) return root.maxTokens
-        if (id === "deepseek" && /reasoner/i.test(modelOf(id))) return 32768
         return outCaps[id] ?? 0
     }
 
@@ -861,6 +917,10 @@ Singleton {
         const headers = { "Content-Type": "application/json" }
         const system = sysOverride !== undefined ? sysOverride : systemPrompt(o.wantsCode, webState)
         const hs = _limitImages(hist)
+        const planner = sysOverride !== undefined
+        const tk = root.think
+        const rb = root.reasonBad[id + "|" + model] || {}
+        const lvl = tk === "low" || tk === "medium" || tk === "high"
         let url = urlOf(id)
         let body
 
@@ -874,6 +934,11 @@ Singleton {
                         .concat([{ type: "text", text: m.text }])
                     : m.text }))
             }
+            if (!rb.cache) body.cache_control = { type: "ephemeral" }
+            if (!rb.think) {
+                if (planner || tk === "off") body.thinking = { type: "disabled" }
+                else if (lvl) body.output_config = { effort: tk }
+            }
         } else if (p.kind === "gemini") {
             url = url.replace(/\/$/, "") + "/" + encodeURIComponent(model) + ":streamGenerateContent?alt=sse"
             headers["x-goog-api-key"] = key
@@ -883,7 +948,12 @@ Singleton {
                     parts: (m.images || []).map(b => ({ inlineData: { mimeType: _imgMime(b), data: b } }))
                         .concat([{ text: m.text }]) }))
             }
-            if (cap > 0) body.generationConfig = { maxOutputTokens: cap }
+            body.generationConfig = cap > 0 ? { maxOutputTokens: cap } : {}
+            if (!rb.think) {
+                if (planner || tk === "off") body.generationConfig.thinkingConfig = { thinkingLevel: "low" }
+                else if (lvl) body.generationConfig.thinkingConfig = { includeThoughts: true, thinkingLevel: tk }
+                else body.generationConfig.thinkingConfig = { includeThoughts: true }
+            }
         } else {
             if (key) headers["Authorization"] = "Bearer " + key
             body = {
@@ -894,6 +964,16 @@ Singleton {
                     : m.text })))
             }
             if (cap > 0) body[id === "openai" ? "max_completion_tokens" : "max_tokens"] = cap
+            if (!rb.think && !planner) {
+                if (id === "openai" && lvl) body.reasoning_effort = tk
+                else if (id === "xai") {
+                    const xe = ({ off: "none", low: "low", high: "high" })[tk]
+                    if (xe) body.reasoning_effort = xe
+                } else if (id === "deepseek") {
+                    if (tk === "off") body.thinking = { type: "disabled" }
+                    else if (tk === "high") { body.thinking = { type: "enabled" }; body.reasoning_effort = "high" }
+                }
+            } else if (!rb.think && id === "deepseek") body.thinking = { type: "disabled" }
         }
         return { kind: p.kind, url: url, headers: headers, body: body }
     }
@@ -947,12 +1027,28 @@ Singleton {
                "If a web search would not help, reply with exactly NONE."
     }
 
+    function _planText(hist) {
+        const last = hist[hist.length - 1]
+        const body = String(last.text).slice(0, 12000)
+        const prev = hist.slice(Math.max(0, hist.length - 5), hist.length - 1)
+        if (prev.length === 0) return body
+        return "Earlier conversation:\n" +
+            prev.map(m => (m.role === "user" ? "User: " : "Assistant: ") + String(m.text).slice(0, 500)).join("\n") +
+            "\n\nLatest user message (write the search query for this one; use the earlier conversation to resolve words like \"it\" or \"that\"):\n" + body
+    }
+
+    function _worthSearching(t) {
+        const s = String(t || "").trim()
+        if (s.length < 4) return false
+        return !/^(hi|hello|hey|hai|halo|thanks?|thank you|makasih|terima kasih|ok|okay|oke|ya|yes|no|test|tes)\b[\s!.?,]*$/i.test(s)
+    }
+
     function _planQuery(id, hist, o, cb) {
         const gen = root._gen
         const last = hist[hist.length - 1]
         const sys = _planSystem()
-        const one = [{ role: "user", images: last.images ?? [], text: String(last.text).slice(0, 12000) }]
-        _stream(_spec(id, one, o, 256, "off", sys), a => {
+        const one = [{ role: "user", images: last.images ?? [], text: _planText(hist) }]
+        _stream(_spec(id, one, o, 1024, "off", sys), a => {
             root._thinkT0 = 0
             root._thinkT1 = 0
             if (gen !== root._gen || !root.busy) return
@@ -966,6 +1062,7 @@ Singleton {
         root.busy = true
         root._gen++
         root._o = o
+        o.model = modelOf(id)
         root._t0 = Date.now()
         root._base = o.append ? o.base : ""
         root._carryThink = ""
@@ -1018,8 +1115,9 @@ Singleton {
             })
         }
 
-        if (!hasAtt) return runSearch(typed)
-        _planQuery(id, hist, o, q => runSearch(/^none\b/i.test(q) ? "" : (q !== "" ? q : (typedOk ? typed : ""))))
+        const followUp = hist.length > 1 && typed.split(/\s+/).length < 7
+        if (!hasAtt && !followUp) return runSearch(_worthSearching(typed) ? typed : "")
+        _planQuery(id, hist, o, q => runSearch(/^none\b/i.test(q) ? "" : (q !== "" ? q : (typedOk && _worthSearching(typed) ? typed : ""))))
     }
 
     function _runCloud(id, hist, o, extra, done, webState) {
@@ -1033,6 +1131,15 @@ Singleton {
                 if (gen !== root._gen || !root.busy) return
                 const think = a.think
                 if (a.error) {
+                    if (a.status === 400 && /thinking|reasoning|effort|output_config|cache_control|thinkingConfig|thinkingLevel/i.test(a.error)) {
+                        const rk = id + "|" + modelOf(id)
+                        const cur = root.reasonBad[rk] || {}
+                        const part = /cache_control/i.test(a.error) ? "cache" : "think"
+                        if (!cur[part]) {
+                            root.reasonBad = Object.assign({}, root.reasonBad, { [rk]: Object.assign({}, cur, { [part]: true }) })
+                            return attempt()
+                        }
+                    }
                     if (a.status === 400 && !retried && cap > 4096 && /token|output|max|length/i.test(a.error)) {
                         retried = true
                         cap = _capFromError(a.error, cap)
@@ -1046,11 +1153,16 @@ Singleton {
                     const hasImgs = hist.some(m => (m.images || []).length > 0)
                     const hint = (!net && hasImgs && a.status >= 400 && a.status < 500)
                         ? "\n\nThis chat contains an image. If " + modelOf(id) + " cannot read images, pick a vision model or use `/detach`." : ""
+                    const gone = (a.status === 400 || a.status === 404) && /model/i.test(a.error) &&
+                        /not found|does not exist|decommission|deprecat|retired|no longer|unknown|invalid/i.test(a.error)
+                    const mh = gone ? "\n\n`" + modelOf(id) + "` may have been retired or renamed. Pick another with `/model <name>`, or `/model default` for the built-in default." : ""
                     return done(false, net ? "Could not reach " + name + ": " + a.error
-                                           : name + " error" + (a.status ? " " + a.status : "") + ": " + a.error + hint, {})
+                                           : name + " error" + (a.status ? " " + a.status : "") + ": " + a.error + hint + mh, {})
                 }
                 const out = o.append ? a.text : a.text.trim()
                 if (out.trim() === "") {
+                    if (/refusal|safety|content_filter|prohibited|blocklist|recitation/i.test(a.reason))
+                        return done(false, name + " declined or filtered this reply (" + a.reason + "). Rephrase the request and try again.", {})
                     if (a.reason === "length")
                         return done(false, name + " stopped before it wrote an answer (output limit reached). Raise it with `/maxtokens <n>` or shorten the request.", {})
                     if (think.trim() !== "")
@@ -1068,8 +1180,9 @@ Singleton {
         const model = modelOf(id)
         const url = urlOf(id)
         const hasImg = hist.some(m => m.images && m.images.length > 0)
-        let tools = root.web.on && root.toolsOk[model] !== false && !o.append
-        let note = (root.web.on && !o.append && root.toolsOk[model] === false)
+        const noToolCap = Array.isArray(caps) && caps.indexOf("tools") < 0
+        let tools = root.web.on && root.toolsOk[model] !== false && !noToolCap && !o.append
+        let note = (root.web.on && !o.append && (root.toolsOk[model] === false || noToolCap))
             ? "This model has no tool support, so it answered without web search." : ""
         const trace = { searched: [], read: [], results: [] }
         const toolHint = " You can call web_search and web_fetch. Search first, before answering, whenever the user attaches an image or file and asks what or who it is, " +
@@ -1195,7 +1308,9 @@ Singleton {
                     root._carryThink += a.think !== "" ? a.think + "\n\n" : ""
                     root.streamText = root._base
                     root.streamThink = root._carryThink
-                    msgs.push({ role: "assistant", content: a.text, tool_calls: a.calls })
+                    const am = { role: "assistant", content: a.text, tool_calls: a.calls }
+                    if (a.think !== "") am.thinking = a.think
+                    msgs.push(am)
                     return runTools(a.calls, 0, step)
                 }
                 finish(a)
@@ -1211,7 +1326,7 @@ Singleton {
             const last = hist[hist.length - 1]
             let pThink = thinkParam !== undefined ? _offParam(model) : undefined
             const run = () => {
-                const user = { role: "user", content: String(last.text).slice(0, 12000) }
+                const user = { role: "user", content: _planText(hist) }
                 if (last.images && last.images.length > 0) user.images = last.images
                 const body = { model: model, stream: true, keep_alive: "30m",
                                messages: [{ role: "system", content: _planSystem() }, user],
@@ -1229,12 +1344,13 @@ Singleton {
             run()
         }
 
+        const followUp = hist.length > 1 && typed.split(/\s+/).length < 7
         const begin = () => {
             const hadNoTools = !tools
             root.streamStatus = "Searching the web…"
-            planQuery(q0 => {
+            const afterPlan = q0 => {
                 if (!live()) return
-                const q = /^none\b/i.test(q0) ? "" : (q0 !== "" ? q0 : (typedOk ? typed : ""))
+                const q = /^none\b/i.test(q0) ? "" : (q0 !== "" ? q0 : (typedOk && _worthSearching(typed) ? typed : ""))
                 if (q === "") { root.streamStatus = ""; return step() }
                 trace.searched.push(q)
                 root.streamStatus = "Searching: " + q + "…"
@@ -1260,10 +1376,12 @@ Singleton {
                     }
                     step()
                 })
-            })
+            }
+            if (hasAtt || followUp) planQuery(afterPlan)
+            else afterPlan("")
         }
 
-        if (root.web.on && !o.append && hasAtt) begin()
+        if (root.web.on && !o.append && (hasAtt || !tools)) begin()
         else step()
     }
 
@@ -1295,7 +1413,7 @@ Singleton {
             return _sys(text, true)
         }
         _replaceLast({
-            role: "assistant", text: text, error: !ok, wantsCode: !!o.wantsCode, model: modelOf(root.active),
+            role: "assistant", text: text, error: !ok, wantsCode: !!o.wantsCode, model: o.model || modelOf(root.active),
             secs: secs, think: think, thinkSecs: thinkSecs, srcs: ex.srcs || [], searched: ex.searched || [],
             note: ex.note || "", truncated: !!ex.truncated, stopped: !!ex.stopped
         })
@@ -1307,12 +1425,23 @@ Singleton {
         const fs = all.filter(f => !f.gone)
         if (!withFiles || fs.length === 0)
             return "[Files attached earlier: " + all.map(f => f.name).join(", ") + " — content omitted]\n" + m.text
-        return fs.map(f => "Attached file `" + f.name + "`" + (f.truncated ? " (cut short)" : "") + ":\n```\n" +
-                           f.text.replace(/```/g, "'''") + "\n```\n").join("\n") + "\n" + m.text
+        return fs.map(f => {
+            let n = 3
+            for (const r of (f.text.match(/`+/g) || [])) if (r.length >= n) n = r.length + 1
+            const fc = "`".repeat(n)
+            return "Attached file `" + f.name + "`" + (f.truncated ? " (cut short)" : "") + ":\n" + fc + "\n" + f.text + "\n" + fc + "\n"
+        }).join("\n") + "\n" + m.text
     }
 
     function _fitFiles(m, budget) {
         const fs = m.files || []
+        if (fs.length === 0) {
+            const t = String(m.text)
+            const keep = Math.max(2000, budget - 1000)
+            if (t.length <= keep) return t
+            const head = Math.floor(keep * 0.6)
+            return t.slice(0, head) + "\n[… middle of the message omitted to fit the context …]\n" + t.slice(t.length - (keep - head))
+        }
         const each = Math.max(2000, Math.floor((budget - String(m.text).length - 1000) / Math.max(1, fs.length)))
         return _msgText({ role: "user", text: m.text, files: fs.map(f => ({
             name: f.name, text: f.text.slice(0, each), truncated: !!f.truncated || f.text.length > each
@@ -1417,7 +1546,10 @@ Singleton {
             if (!id || a.length < 3) return _sys("Usage: `/endpoint <provider> <url|default>`", true)
             const u = Object.assign({}, root.urls)
             if (a[2].toLowerCase() === "default") delete u[id]
-            else u[id] = a[2]
+            else {
+                if (!/^https?:\/\/\S+$/i.test(a[2])) return _sys("The endpoint must start with `http://` or `https://`.", true)
+                u[id] = a[2]
+            }
             root.urls = u
             _save()
             return _sys("**" + providers[id].name + "** endpoint → `" + urlOf(id) + "`")
@@ -1441,7 +1573,7 @@ Singleton {
         if (cmd === "/think") {
             const opts = ["on", "off", "low", "medium", "high"]
             if (a.length === 1)
-                return _sys("Thinking (Ollama reasoning models): **" + root.think + "**. Change: `/think on|off|low|medium|high`")
+                return _sys("Thinking level: **" + root.think + "** (Ollama, Claude, Gemini, OpenAI, xAI and DeepSeek; other providers ignore it). Change: `/think on|off|low|medium|high`")
             const v = a[1].toLowerCase()
             if (opts.indexOf(v) < 0) return _sys("Usage: `/think on|off|low|medium|high`", true)
             root.think = v
@@ -1528,7 +1660,7 @@ Singleton {
                 "- `/history` · `/load <n>` — saved chats\n" +
                 "- `/ctx <tokens>` — Ollama context window (default 32768)\n" +
                 "- `/maxtokens <n|auto>` — longest answer to ask for\n" +
-                "- `/think on|off|low|medium|high` — Ollama reasoning models (shown in a collapsible block)\n" +
+                "- `/think on|off|low|medium|high` — reasoning level for models that support it (shown in a collapsible block)\n" +
                 "- `/attach <path>` — attach a text, code, PDF, Office/OpenDocument or image file (works with every provider; images need a vision model); `/attach clipboard` (or Ctrl+V) attaches a file or image you copied; `/detach` clears\n" +
                 "- `/image <description>` — make a picture with a local Ollama image model; `/imagemodel <name>` picks it\n" +
                 "- `/clear` — new chat\n\n" +
@@ -1703,7 +1835,7 @@ Singleton {
         if (!j.ok) { _sys(j.error || "Could not read the file.", true); return finish() }
 
         const add = () => {
-            const a = root.attachments.filter(x => !(x.name === j.name && x.kind === j.kind))
+            const a = root.attachments.filter(x => !((j.path && x.path ? x.path === j.path : x.name === j.name) && x.kind === j.kind))
             a.push(j)
             root.attachments = a
             finish()
@@ -1732,10 +1864,12 @@ Singleton {
         if (root.caps[key] !== undefined) return cb(root.caps[key])
         const url = urlOf("ollama").replace(/\/api\/chat$/, "/api/show")
         const xhr = new XMLHttpRequest()
+        root._cxhr = xhr
         xhr.open("POST", url)
         xhr.setRequestHeader("Content-Type", "application/json")
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== 4) return
+            capsTimer.stop()
             let c = null
             if (xhr.status >= 200 && xhr.status < 300) {
                 try {
@@ -1746,7 +1880,14 @@ Singleton {
             }
             cb(c)
         }
+        capsTimer.restart()
         xhr.send(JSON.stringify({ model: model }))
+    }
+
+    Timer {
+        id: capsTimer
+        interval: 8000
+        onTriggered: if (root._cxhr) root._cxhr.abort()
     }
 
     function _isImageModel(model, caps) {
@@ -1799,12 +1940,17 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: root._attachDone(this.text)
         }
-        onExited: code => {
-            if (code !== 0 && root.attaching) {
-                root.attaching = false
-                root._sys("Could not read the file (is python3 installed?).", true)
-                Qt.callLater(root._nextAttach)
-            }
+        onExited: code => { if (code !== 0) attachExitTimer.restart() }
+    }
+
+    Timer {
+        id: attachExitTimer
+        interval: 250
+        onTriggered: {
+            if (!root.attaching) return
+            root.attaching = false
+            root._sys("Could not read the file (is python3 installed?).", true)
+            Qt.callLater(root._nextAttach)
         }
     }
 
@@ -1857,6 +2003,24 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: root._fetchDone(this.text)
         }
+    }
+
+    Process {
+        id: resolveProc
+        property var cb: null
+        property string url: ""
+        property int depth: 0
+        property string host: ""
+        stdout: StdioCollector {
+            onStreamFinished: root._resolveDone(this.text)
+        }
+        onExited: code => { if (code !== 0) resolveTimer.restart() }
+    }
+
+    Timer {
+        id: resolveTimer
+        interval: 250
+        onTriggered: if (resolveProc.cb) root._resolveDone("")
     }
 
     Timer {

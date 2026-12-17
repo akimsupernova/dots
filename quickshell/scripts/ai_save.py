@@ -66,7 +66,7 @@ def main():
 
     # An explicit file name (from the AI file card) is used as is; only the
     # legacy mode adds the "-edited" suffix.
-    clean = re.sub(r"[^A-Za-z0-9._ -]", "_", os.path.basename(name)).strip(" .")[:100]
+    clean = re.sub(r"[^\w._ -]", "_", os.path.basename(name)).strip(" .")[:100]
     if clean:
         stem, dot, suffix = clean.rpartition(".")
         if not dot or not stem:
@@ -76,14 +76,17 @@ def main():
         suffix = ext
     path = os.path.join(folder, "%s.%s" % (stem, suffix))
     n = 2
-    while os.path.exists(path):
-        path = os.path.join(folder, "%s-%d.%s" % (stem, n, suffix))
-        n += 1
-    try:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(content)
-    except OSError as e:
-        fail("cannot write %s: %s" % (path, e.strerror or e))
+    while True:
+        try:
+            # "x" fails instead of overwriting, so two saves at once can never clobber each other
+            with open(path, "x", encoding="utf-8") as f:
+                f.write(content)
+            break
+        except FileExistsError:
+            path = os.path.join(folder, "%s-%d.%s" % (stem, n, suffix))
+            n += 1
+        except OSError as e:
+            fail("cannot write %s: %s" % (path, e.strerror or e))
     out({"ok": True, "path": path, "dir": folder})
 
 

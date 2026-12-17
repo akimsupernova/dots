@@ -10,6 +10,7 @@ Writes one JSON object per line to stdout:
   {"t": "think", "d": "..."}                       reasoning text (never part of the answer)
   {"t": "calls", "calls": [...]}                   tool calls (ollama)
   {"t": "end",   "reason": "stop|length|eof|..."}  stream finished
+  {"t": "retry", "status": int, "wait": float}     transient failure, waiting before another attempt
   {"t": "error", "status": int, "msg": "..."}      request failed (terminal)
 
 The idle timeout only fires when the server sends nothing at all for that long,
@@ -21,6 +22,7 @@ import re
 import socket
 import ssl
 import sys
+import time
 from urllib.parse import urlsplit
 
 TAGS = ("think", "thinking", "reasoning")
@@ -123,6 +125,9 @@ class Stream:
         self.reason = ""
         self.calls = []
         self.done = False
+        self.seen = False      # saw at least one SSE "data:" line
+        self.other = []        # non-SSE lines (a server that ignored stream=true)
+        self.other_len = 0
 
     def text(self, s, final=False):
         if not isinstance(s, str):
@@ -139,7 +144,11 @@ class Stream:
         if self.kind == "ollama":
             return self.ollama(ln)
         if not ln.startswith("data:"):
+            if ln and not ln.startswith(("event:", "id:", "retry:", ":")) and self.other_len < 2000000:
+                self.other.append(ln)
+                self.other_len += len(ln)
             return
+        self.seen = True
         payload = ln[5:].strip()
         if payload == "[DONE]":
             self.done = True
@@ -178,7 +187,8 @@ class Stream:
         elif t == "message_delta":
             sr = (j.get("delta") or {}).get("stop_reason")
             if sr:
-                self.reason = {"max_tokens": "length", "end_turn": "stop"}.get(sr, sr)
+                self.reason = {"max_tokens": "length", "model_context_window_exceeded": "length",
+                           "end_turn": "stop"}.get(sr, sr)
         elif t == "error":
             e = j.get("error") or {}
             die(0, e.get("message") or "provider error")
@@ -215,7 +225,43 @@ class Stream:
             self.done = True
             self.reason = j.get("done_reason") or "stop"
 
+    def static(self, raw):
+        """Some OpenAI-compatible servers ignore stream=true and return one JSON body."""
+        try:
+            j = json.loads(raw)
+        except Exception:
+            return
+        for it in (j if isinstance(j, list) else [j]):
+            if not isinstance(it, dict):
+                continue
+            if it.get("error"):
+                e = it["error"]
+                die(0, (e.get("message") if isinstance(e, dict) else e) or "provider error")
+            if "choices" in it:
+                ch = (it.get("choices") or [{}])[0] or {}
+                m = ch.get("message") or {}
+                self.think(m.get("reasoning_content") or m.get("reasoning"))
+                c = m.get("content")
+                if isinstance(c, list):
+                    c = "".join(p.get("text", "") for p in c if isinstance(p, dict))
+                self.text(c)
+                if ch.get("finish_reason"):
+                    self.reason = ch["finish_reason"]
+            elif isinstance(it.get("content"), list):
+                for b in it["content"]:
+                    if isinstance(b, dict) and b.get("type") == "thinking":
+                        self.think(b.get("thinking"))
+                    elif isinstance(b, dict) and b.get("type") == "text":
+                        self.text(b.get("text"))
+                sr = it.get("stop_reason")
+                if sr:
+                    self.reason = {"max_tokens": "length", "end_turn": "stop"}.get(sr, sr)
+            elif "candidates" in it:
+                self.gemini(it)
+
     def finish(self):
+        if not self.seen and self.kind != "ollama" and self.other:
+            self.static("".join(self.other))
         self.text("", final=True)
         if self.calls:
             emit({"t": "calls", "calls": self.calls})
@@ -246,29 +292,49 @@ def main():
         die(0, "invalid URL: %s" % url)
     path = (u.path or "/") + ("?" + u.query if u.query else "")
 
-    try:
-        if u.scheme == "https":
-            conn = http.client.HTTPSConnection(u.hostname, u.port, timeout=connect_t,
-                                               context=ssl.create_default_context())
-        else:
-            conn = http.client.HTTPConnection(u.hostname, u.port, timeout=connect_t)
-        conn.connect()
-        conn.sock.settimeout(idle_t)
-        conn.request("POST", path, body=body, headers=headers)
-        resp = conn.getresponse()
-    except socket.timeout:
-        die(0, "timed out while connecting to %s" % u.hostname)
-    except ConnectionRefusedError:
-        die(0, "connection refused by %s" % (u.netloc or u.hostname))
-    except (OSError, http.client.HTTPException) as e:
-        die(0, "could not reach %s (%s)" % (u.hostname, getattr(e, "strerror", None) or e))
+    transient = (429, 500, 502, 503, 504, 529)
+    attempt = 0
+    while True:
+        try:
+            if u.scheme == "https":
+                conn = http.client.HTTPSConnection(u.hostname, u.port, timeout=connect_t,
+                                                   context=ssl.create_default_context())
+            else:
+                conn = http.client.HTTPConnection(u.hostname, u.port, timeout=connect_t)
+            conn.connect()
+            conn.sock.settimeout(idle_t)
+            conn.request("POST", path, body=body, headers=headers)
+            resp = conn.getresponse()
+        except socket.timeout:
+            die(0, "timed out while connecting to %s" % u.hostname)
+        except ConnectionRefusedError:
+            die(0, "connection refused by %s" % (u.netloc or u.hostname))
+        except (OSError, http.client.HTTPException) as e:
+            die(0, "could not reach %s (%s)" % (u.hostname, getattr(e, "strerror", None) or e))
 
-    if resp.status >= 400:
+        if resp.status < 400:
+            break
         try:
             raw = resp.read(65536)
         except Exception:
             raw = b""
-        die(resp.status, err_text(raw) or resp.reason)
+        msg = err_text(raw) or resp.reason
+        # Nothing has been streamed yet, so a short retry is safe. Out-of-credit errors are not worth retrying.
+        if resp.status in transient and attempt < 2 and not re.search(r"quota|billing|credit|balance", msg, re.I):
+            try:
+                wait = float(resp.getheader("retry-after") or 0)
+            except ValueError:
+                wait = 0.0
+            wait = min(max(wait or (2.0 * (attempt + 1)), 1.0), 20.0)
+            emit({"t": "retry", "status": resp.status, "wait": wait})
+            try:
+                conn.close()
+            except Exception:
+                pass
+            time.sleep(wait)
+            attempt += 1
+            continue
+        die(resp.status, msg)
 
     st = Stream(kind)
     try:

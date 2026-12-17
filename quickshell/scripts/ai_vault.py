@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import base64
+import fcntl
 import json
 import os
 import subprocess
@@ -86,6 +87,19 @@ def keyfile_set(key):
 
 
 def load_key(create):
+    """Serialised: ai.json and chats.json are written by separate processes and the very first save
+    of both could otherwise create two different keys, leaving one file undecryptable."""
+    d = data_dir()
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    fd = os.open(os.path.join(d, ".vault.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        return _load_key(create)
+    finally:
+        os.close(fd)
+
+
+def _load_key(create):
     k = keyring_get()
     if k:
         return k, "keyring"

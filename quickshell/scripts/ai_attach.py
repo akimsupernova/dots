@@ -17,7 +17,12 @@ MAX_SIDE = 2048
 MAX_MEMBER_BYTES = 30 * 1024 * 1024
 
 
+_PATH = ""
+
+
 def out(obj):
+    if _PATH and isinstance(obj, dict) and obj.get("ok"):
+        obj.setdefault("path", _PATH)
     sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
     sys.exit(0)
 
@@ -323,6 +328,31 @@ def sniff_image(head):
     return ""
 
 
+MAX_SEND_BYTES = 4_500_000  # providers reject single images above ~5 MB
+
+
+def shrink(data):
+    from PIL import Image
+    im = Image.open(io.BytesIO(data))
+    im.load()
+    if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+        im = im.convert("RGBA")
+        bg = Image.new("RGB", im.size, "white")
+        bg.paste(im, mask=im.split()[-1])
+        im = bg
+    else:
+        im = im.convert("RGB")
+    side = max(im.size)
+    for scale in (1.0, 0.8, 0.6, 0.45, 0.3):
+        s = im.copy()
+        s.thumbnail((max(64, int(side * scale)),) * 2)
+        buf = io.BytesIO()
+        s.save(buf, "JPEG", quality=85)
+        if buf.tell() <= MAX_SEND_BYTES:
+            return buf.getvalue()
+    fail("the image is still too large after shrinking")
+
+
 def image_payload(path, name, data, fmt):
     try:
         from PIL import Image
@@ -348,6 +378,11 @@ def image_payload(path, name, data, fmt):
     elif fmt not in ("png", "jpeg"):
         fail("only PNG and JPEG images are supported (install python-pillow to convert %s)" % fmt.upper())
 
+    if len(data) > MAX_SEND_BYTES:
+        if Image is None:
+            fail("%s is larger than %.1f MB (install python-pillow so it can be shrunk)" % (name, MAX_SEND_BYTES / 1048576))
+        data = shrink(data)
+
     out({"ok": True, "kind": "image", "name": name, "bytes": len(data),
          "b64": base64.b64encode(data).decode("ascii")})
 
@@ -355,7 +390,9 @@ def image_payload(path, name, data, fmt):
 def main():
     if len(sys.argv) < 2:
         fail("no file given")
+    global _PATH
     path = os.path.abspath(os.path.expanduser(sys.argv[1]))
+    _PATH = path
     name = os.path.basename(path)
     if not os.path.exists(path):
         fail("file not found: %s" % path)
@@ -392,7 +429,7 @@ def main():
 
     try_document(path, name, head)
 
-    if b"\x00" in head:
+    if b"\x00" in head and not head.startswith((b"\xff\xfe", b"\xfe\xff")):
         fail("%s is a binary file; supported: text, code, PDF, Word/Excel/PowerPoint (.docx .xlsx .pptx), OpenDocument, RTF and images" % name)
 
     try:
@@ -400,13 +437,21 @@ def main():
             raw = f.read(MAX_TEXT_CHARS * 4 + 1)
     except OSError as e:
         fail("cannot read %s: %s" % (name, e.strerror or e))
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        text = raw.decode("utf-8", "ignore")
-        if text.count("\ufffd") > 0 or len(text) < len(raw) * 0.6:
-            fail("%s does not look like a text file" % name)
-    trunc = len(text) > MAX_TEXT_CHARS or os.path.getsize(path) > len(raw)
+    cut = os.path.getsize(path) > len(raw)
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw.decode("utf-16", "replace")
+    else:
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError as e:
+            if cut and e.start >= len(raw) - 4:
+                text = raw[:e.start].decode("utf-8-sig")   # only the read limit split a character
+            else:
+                text = raw.decode("cp1252", "replace")      # legacy single-byte text
+                bad = sum(1 for c in text[:20000] if c == "\ufffd" or (ord(c) < 32 and c not in "\t\n\r\f"))
+                if bad > len(text[:20000]) * 0.02:
+                    fail("%s does not look like a text file" % name)
+    trunc = len(text) > MAX_TEXT_CHARS or cut
     out({"ok": True, "kind": "text", "name": name, "text": text[:MAX_TEXT_CHARS], "truncated": trunc})
 
 
