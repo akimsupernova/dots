@@ -17,9 +17,15 @@ Item {
 
     signal closeRequested()
 
+    property bool voiceKey: false
+    property bool voiceKeyStarted: false
+
     Component.onCompleted: {
         if (Ai.draft !== "") { field.text = Ai.draft; Ai.draft = "" }
+        Voice.refresh()
     }
+    Component.onDestruction: Voice.cancel()
+    onVisibleChanged: if (!visible) Voice.cancel()
 
     function closeMenu() { menuOpen = false; subOpen = false; field.forceActiveFocus() }
     function prefill(t) {
@@ -31,6 +37,7 @@ Item {
     function focusInput() { field.forceActiveFocus() }
 
     function submit() {
+        if (Voice.state !== "idle") return
         const t = field.text
         if (Ai.busy && t.trim()[0] !== "/") return
         field.text = ""
@@ -38,14 +45,15 @@ Item {
     }
 
     function cancelOrClose() {
-        if (root.menuOpen) root.closeMenu()
+        if (Voice.state !== "idle") Voice.cancel()
+        else if (root.menuOpen) root.closeMenu()
         else if (Ai.busy) Ai.stop()
         else root.closeRequested()
     }
 
     readonly property var cmds: [
         "/apikey <provider> <key>", "/provider <name>", "/model <name>",
-        "/endpoint <provider> <url>", "/web on|off", "/think on|off", "/maxtokens <n>", "/ctx <n>", "/attach <path>", "/attach clipboard", "/image <text>", "/new", "/history", "/load <n>", "/help"
+        "/endpoint <provider> <url>", "/web on|off", "/think on|off", "/maxtokens <n>", "/ctx <n>", "/attach <path>", "/attach clipboard", "/image <text>", "/voice setup", "/voice lang <code>", "/new", "/history", "/load <n>", "/help"
     ]
     readonly property string hint: {
         const t = field.text
@@ -332,6 +340,21 @@ Item {
         }
     }
 
+    function applyVoice() {
+        field.text = Voice.compose(Voice.partial)
+        field.cursorPosition = field.text.length
+    }
+
+    Connections {
+        target: Voice
+        function onPartialChanged() { if (Voice.held) root.applyVoice() }
+        function onHeldChanged() { if (Voice.held) root.applyVoice() }
+        function onStateChanged() {
+            if (Voice.state === "idle") field.text = Voice.lastSent ? "" : Voice.prefix
+        }
+        function onTapped() { root.submit() }
+    }
+
     Rectangle {
         id: pill
         anchors.left: parent.left
@@ -405,7 +428,8 @@ Item {
             height: plusBtn.height
             radius: height / 2
             border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.14)
+            border.color: Voice.held ? Theme.accent1 : Qt.rgba(1, 1, 1, 0.14)
+            Behavior on border.color { ColorAnimation { duration: 150 } }
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "#3a3a3e" }
                 GradientStop { position: 1.0; color: "#0c0c0e" }
@@ -419,7 +443,9 @@ Item {
                 anchors.centerIn: parent
                 height: maxH
                 spacing: Math.max(2, Math.round(2.5 * root.u))
-                visible: !Ai.busy && field.text.length === 0 && Ai.attachments.length === 0
+                visible: Voice.held
+                opacity: Voice.state === "finishing" ? 0.55 : 1
+                Behavior on opacity { NumberAnimation { duration: 150 } }
 
                 Repeater {
                     model: [
@@ -450,37 +476,39 @@ Item {
                 }
             }
 
-            Rectangle {
-                id: stopIcon
+            AiOrb {
+                id: orb
                 anchors.centerIn: parent
-                visible: Ai.busy
-                width: Math.round(12 * root.u)
-                height: width
-                radius: Math.round(3 * root.u)
-                color: "white"
-
-                SequentialAnimation on opacity {
-                    running: stopIcon.visible
-                    loops: Animation.Infinite
-                    NumberAnimation { to: 0.55; duration: 900; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 1.0; duration: 900; easing.type: Easing.InOutSine }
-                }
-            }
-
-            Icon {
-                id: sendIcon
-                anchors.centerIn: parent
-                visible: !Ai.busy && (field.text.length > 0 || Ai.attachments.length > 0)
-                name: "arrow-up"
-                size: Math.round(17 * root.u)
-                color: "white"
+                size: Math.round(sendBtn.height * 0.95)
+                busy: Ai.busy
+                visible: !Voice.held
             }
             MouseArea {
                 id: sendArea
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: { if (Ai.busy) Ai.stop(); else root.submit() }
+                property bool talking: false
+                property bool wasVoice: false
+
+                onPressed: {
+                    talking = false
+                    wasVoice = false
+                    if (!Ai.busy && Voice.state === "idle") {
+                        talking = Voice.begin(field.text)
+                        wasVoice = talking
+                    }
+                }
+                onReleased: {
+                    if (talking) { talking = false; Voice.end() }
+                }
+                onCanceled: {
+                    if (talking) { talking = false; Voice.cancel() }
+                }
+                onClicked: {
+                    if (Ai.busy) Ai.stop()
+                    else if (!wasVoice) root.submit()
+                }
             }
         }
 
@@ -534,6 +562,7 @@ Item {
                 width: inputFlick.width
                 height: Math.max(contentHeight, inputFlick.height)
                 wrapMode: TextEdit.Wrap
+                readOnly: Voice.held
                 color: root.secret ? "transparent" : Theme.ink
                 selectionColor: Theme.accent1
                 selectedTextColor: "#101216"
@@ -544,10 +573,15 @@ Item {
                 cursorDelegate: Rectangle {
                     width: Math.max(1, Math.round(1.2 * root.u))
                     color: Theme.ink
-                    visible: field.activeFocus
+                    visible: field.activeFocus && !field.readOnly
                 }
 
                 onCursorRectangleChanged: inputFlick.ensureVisible()
+                onActiveFocusChanged: if (!activeFocus && root.voiceKey) {
+                    root.voiceKey = false
+                    root.voiceKeyStarted = false
+                    Voice.cancel()
+                }
 
                 Keys.onPressed: event => {
                     if (event.matches(StandardKey.Paste) && !root.secret) {
@@ -556,8 +590,22 @@ Item {
                         return
                     }
                     if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
-                        root.submit()
                         event.accepted = true
+                        if (root.voiceKey || event.isAutoRepeat) return
+                        root.voiceKey = true
+                        root.voiceKeyStarted = !Ai.busy && Voice.state === "idle" && Voice.begin(field.text)
+                    }
+                }
+                Keys.onReleased: event => {
+                    if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !event.isAutoRepeat && root.voiceKey) {
+                        root.voiceKey = false
+                        event.accepted = true
+                        if (root.voiceKeyStarted) {
+                            root.voiceKeyStarted = false
+                            Voice.end()
+                        } else {
+                            root.submit()
+                        }
                     }
                 }
                 Keys.onEscapePressed: root.cancelOrClose()
@@ -581,7 +629,9 @@ Item {
                 }
 
                 Text {
-                    text: "Ask AI"
+                    text: !Voice.held ? (Voice.notice !== "" ? Voice.notice : "Ask AI")
+                        : Voice.state === "finishing" ? "Transcribing…"
+                        : Voice.modelLoading ? "Loading voice model…" : "Listening…"
                     color: Theme.ink
                     opacity: field.text === "" ? 0.5 : 0
                     font: field.font

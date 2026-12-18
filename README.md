@@ -82,7 +82,7 @@ The installer may be run from a TTY on a fresh Arch Linux installation. Upon com
 | RAM | 4 GB | 8 GB or more |
 | Graphics | Intel UHD (integrated) | Dedicated GPU (AMD or NVIDIA) |
 
-The shell operates on the minimum configuration; however, graphically intensive effects such as blur and video wallpapers may reduce responsiveness. Running local AI models through Ollama requires additional RAM and a capable GPU.
+The shell runs on the minimum configuration; however, graphically intensive effects such as blur and video wallpapers may reduce responsiveness. Running local AI models through Ollama requires additional RAM and a capable GPU.
 
 ## Installation
 
@@ -123,7 +123,7 @@ Installer options:
 
 Glassveil Shell includes an optional utility, [`driver`](driver), that identifies the hardware of your PC or laptop and provisions the corresponding drivers and system services. Use of this utility is entirely at your discretion. The desktop installer (`./setup install`) does not invoke it, and the shell does not depend on it.
 
-It is recommended in the following situations:
+The utility is recommended in the following situations:
 
 - A fresh installation in which graphics, Wi-Fi, Bluetooth or audio devices are not yet functioning correctly.
 - A laptop with hybrid graphics (integrated GPU combined with an NVIDIA GPU).
@@ -265,6 +265,9 @@ Appearance and behavior (size, position, chat theme, response style and custom i
 | `/history` · `/load <n>` | List saved chats and open one |
 | `/maxtokens <n\|auto>` | Maximum response length to request |
 | `/think on\|off\|low\|medium\|high` | Reasoning level for Ollama models |
+| `/voice` | Show the voice input status (see [Voice Input](#voice-input)) |
+| `/voice setup [model]` | Install voice input (`tiny`, `base`, `small`, `medium` or `large-v3-turbo`; default `small`) |
+| `/voice lang <auto\|code>` · `/voice model <name>` | Set the spoken language (for example `id`, `en`) or switch to another downloaded model |
 | `/help` | Display the command list |
 
 Aliases: `chatgpt` (or `gpt`) = openai, `claude` = anthropic, `google` = gemini, `grok` = xai, `local` = ollama, `or` = openrouter. `/search` is equivalent to `/web`, `/use` to `/provider`, and `/imagine` to `/image`.
@@ -273,22 +276,37 @@ The **+** button opens a menu with equivalent actions: new chat, copy the last r
 
 </details>
 
+### Voice Input
+
+Voice input uses push-to-talk and runs entirely on your computer; no audio is sent anywhere.
+
+1. Run `/voice setup` once. It opens a terminal, installs [faster-whisper](https://github.com/SYSTRAN/faster-whisper) in its own virtual environment, and downloads a speech model (approximately 480 MB for `small`; use `/voice setup base` for a smaller model or `medium` for greater accuracy).
+2. **Hold the orb** in the send pill with your mouse, or **hold Enter**, and speak. The spectrum animation indicates that the microphone is active. Your spoken words appear in the input box after any text you have already entered.
+3. **Release to send.** The transcribed message is sent automatically, without another Enter press. Brief clicks and Enter presses still send typed messages as usual. If the input box already contains text, the microphone activates only after you hold for approximately 0.3 seconds. Press `Esc` to cancel a recording. Recordings stop automatically after 30 seconds. Messages beginning with `/` are not dictated into.
+
+Notes:
+
+- Recording uses `pw-record` (PipeWire, provided by the installer) and falls back to `parec`.
+- `/voice lang id` fixes the language for better accuracy with short phrases; `auto` detects it for each recording.
+- The helper remains loaded for ten minutes after use so the next recording can start quickly. It then exits to free memory. Logs are in `~/.local/share/glassveil/voice/voice.log`.
+- A muted microphone is reported instead of silently recording nothing.
+
 ### Attaching Files
 
 Files can be attached in four ways:
 
-- Copy a file in your file manager (`Ctrl + C`), then press `Ctrl + V` in the AI input bar, or select **Attach from clipboard** in the **+** menu. A copied image or screenshot is attached in the same way. If the clipboard contains only text, `Ctrl + V` pastes it as usual.
+- Copy a file in your file manager (`Ctrl + C`), then press `Ctrl + V` in the AI input bar, or select **Attach from clipboard** in the **+** menu. Copied images and screenshots can be attached in the same way. If the clipboard contains only text, `Ctrl + V` pastes it as usual.
 - Select **Attach file…** from the **+** menu to open the built-in file picker. It is displayed inside the panel, so no separate file manager application is needed.
 - Drag a file from your file manager onto the panel.
 - Enter `/attach ~/notes.txt`.
 
-The file appears as a small tag above the input bar. Select the **x** to remove it. It is sent with your next message. If no message is entered, the AI describes or summarizes the file.
+The file appears as a small tag above the input bar. Select **x** to remove it. It is sent with your next message. If no message is entered, the AI describes or summarizes the file.
 
 | File type | Handling | Supported by |
 | --- | --- | --- |
-| Text, code, logs, Markdown, JSON, CSV | The text is appended to your message (very long files are truncated) | All providers |
+| Text, code, logs, Markdown, JSON, CSV | The text is appended to your message (very long files are truncated). | All providers |
 | PDF | The text is extracted and appended to your message | All providers |
-| Images (PNG, JPEG; WebP, GIF and BMP with `python-pillow`) | The image is sent to the model | Ollama models with image support |
+| Images (PNG, JPEG; WebP, GIF and BMP with `python-pillow`) | The image is sent to the model. | Ollama models with image support |
 
 Considerations:
 
@@ -315,7 +333,7 @@ ollama pull x/z-image-turbo
 
 - If the chat model is itself an image model, every message you send generates an image, and `/imagemodel` is not required.
 - The image is displayed in the chat. Select it to open it. A copy is saved to `~/Pictures/Glassveil/`.
-- The first image may take longer because the model must be loaded.
+- The first image may take longer because the model needs to load.
 - Models that only interpret images, such as Qwen 3.5, cannot generate them. Use a dedicated image model with `/image`.
 
 ### Web Search
@@ -447,7 +465,7 @@ Notes:
 - When updating from an earlier version, your existing plain-text `ai.json` and `chats.json` are encrypted automatically the first time the AI panel starts. The original file is replaced, but the disk may still retain earlier copies. As a precaution, **issue new API keys** and revoke the old ones with the provider.
 - If the key is lost (for example, because the keyring was reset), the encrypted files cannot be read. The panel then displays a warning and does not overwrite them. Restore the key, or delete `ai.json` / `chats.json` and re-enter your keys. The state can be verified with the `ai_vault.py` utility (`status` option) located in `quickshell/scripts`.
 - Lines beginning with `/` (including your key) are never sent to a provider and are never retained in the chat.
-- The provider receives only: your recent messages, any attached files, a system note (the current date, notes about these dotfiles, your modified Settings values, your own `hypr/custom/keybinds.lua` and, if you permit it, your PC specifications) and web results when search is enabled. The AI cannot view your screen, clipboard or other files, and it cannot execute commands.
+- The provider receives only your recent messages, any attached files, a system note (the current date, notes about these dotfiles, your modified Settings values, your own `hypr/custom/keybinds.lua` and, if you permit it, your PC specifications) and web results when search is enabled. The AI cannot view your screen, clipboard or other files, and it cannot execute commands.
 - Chats are stored encrypted in `~/.config/glassveil/chats.json` (using the same key) so that they persist across restarts. `/history clear` deletes the saved chats.
 - Hardware information is shared only while **Settings → AI → Share PC specs with the AI** is enabled.
 - To keep all data on your computer, use `/provider ollama`. With web search enabled, your search queries are still sent to the internet.

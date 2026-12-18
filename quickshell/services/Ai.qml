@@ -1570,6 +1570,20 @@ Singleton {
             return _sys("Max answer length → `" + mt + "` tokens. If a model supports less, the panel lowers it automatically.")
         }
 
+        if (cmd === "/voice") {
+            const sub = (a[1] || "").toLowerCase()
+            if (sub === "setup") {
+                const m = (a[2] || Voice.model || "small").toLowerCase()
+                Voice.setup(m)
+                return _sys("Opening a terminal to install voice input (model `" + m + "`, runs fully on this computer). " +
+                            "When it says **Done**, hold the orb or Enter and talk.")
+            }
+            if (sub === "lang" && a[2]) return Voice.setLang(a[2])
+            if (sub === "model" && a[2]) return Voice.setModel(a[2])
+            return Voice.report("Hold the orb (or Enter), speak, then let go to send. A short tap still just sends what you typed.\n" +
+                "`/voice setup [tiny|base|small|medium|large-v3-turbo]` · `/voice lang <auto|id|en|…>` · `/voice model <name>`")
+        }
+
         if (cmd === "/think") {
             const opts = ["on", "off", "low", "medium", "high"]
             if (a.length === 1)
@@ -1662,6 +1676,7 @@ Singleton {
                 "- `/maxtokens <n|auto>` — longest answer to ask for\n" +
                 "- `/think on|off|low|medium|high` — reasoning level for models that support it (shown in a collapsible block)\n" +
                 "- `/attach <path>` — attach a text, code, PDF, Office/OpenDocument or image file (works with every provider; images need a vision model); `/attach clipboard` (or Ctrl+V) attaches a file or image you copied; `/detach` clears\n" +
+                "- `/voice` — push-to-talk: hold the orb (or Enter), speak, let go to send; `/voice setup` installs it\n" +
                 "- `/image <description>` — make a picture with a local Ollama image model; `/imagemodel <name>` picks it\n" +
                 "- `/clear` — new chat\n\n" +
                 "Providers: " + providerIds.map(i => "`" + i + "`").join(" ") + "\n" +
