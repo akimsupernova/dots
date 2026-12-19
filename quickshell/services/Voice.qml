@@ -4,26 +4,18 @@ import Quickshell
 import Quickshell.Io
 import qs.common
 
-// Push-to-talk voice input for the AI panel.
-// The heavy lifting (recording + live Whisper transcription) happens in scripts/ai_voice.py; this file
-// only tracks the state, forwards hold/release, and hands the finished sentence to Ai.submit().
 Singleton {
     id: root
 
-    // idle -> starting -> listening -> finishing -> idle
     property string state: "idle"
     property string partial: ""
     property string notice: ""
     property bool modelLoading: false
 
-    // True once the press has lasted long enough to be "talking" (a shorter press is a tap).
     property bool held: false
-    // Text that was already typed when the press began. The spoken words are appended to it.
     property string prefix: ""
-    // True when the last session ended by sending a message, so the input box should be emptied.
     property bool lastSent: false
 
-    // A short press (not a hold): the panel treats it as the normal "send" click.
     signal tapped()
 
     property bool checked: false
@@ -42,8 +34,6 @@ Singleton {
     property bool _started: false
     property var _pending: []
     property string _report: ""
-
-    // ---- setup / status -------------------------------------------------------------------------
 
     function refresh() {
         if (statusProc.running) return
@@ -71,7 +61,6 @@ Singleton {
         }
     }
 
-    // Shows the status in the chat once it is known (used by /voice).
     function report(extra) {
         root._report = extra
         root.refresh()
@@ -113,14 +102,11 @@ Singleton {
         Ai._sys(j.lang !== undefined ? "Voice language: `" + j.lang + "`." : "Voice model: `" + j.model + "`.")
     }
 
-    // ---- push to talk ---------------------------------------------------------------------------
-
     function _flash(msg) {
         root.notice = msg
         noticeTimer.restart()
     }
 
-    // typed text + spoken words, joined by one space
     function compose(spoken) {
         const p = String(root.prefix), s = String(spoken)
         if (p === "") return s
@@ -128,12 +114,10 @@ Singleton {
         return /\s$/.test(p) ? p + s : p + " " + s
     }
 
-    // Called when the user presses the orb / Enter. `typed` is whatever is already in the input box.
-    // Returns false when voice is not available; the caller then treats the press as a normal click.
     function begin(typed) {
         if (root.state !== "idle") return false
         const pre = String(typed || "")
-        if (pre.trim()[0] === "/") return false          // a typed command stays a command
+        if (pre.trim()[0] === "/") return false
         if (!root.checked) {
             root.refresh()
             root._flash("Checking voice setup, hold again in a moment")
@@ -155,8 +139,6 @@ Singleton {
         root._started = false
         root.state = "starting"
         holdTimer.restart()
-        // With an empty box the press can only mean "talk", so the microphone opens at once and no word
-        // is lost. With typed text it may just be Enter/click to send, so the microphone waits for the hold.
         if (pre.trim() === "") root._startRecording()
         return true
     }
@@ -167,7 +149,6 @@ Singleton {
         root._send({ cmd: "start", id: root._sid }, true)
     }
 
-    // Called when the user lets go. A press shorter than the hold time is only a tap.
     function end() {
         if (root.state !== "starting" && root.state !== "listening") return
         if (!root.held) {
@@ -184,7 +165,7 @@ Singleton {
 
     function cancel() {
         if (root.state === "idle") return
-        root._sid++          // anything the helper still says about this session is stale now
+        root._sid++
         const had = root._started
         root.state = "idle"
         root.held = false
@@ -234,7 +215,6 @@ Singleton {
     function _done(text, reason) {
         finishTimer.stop()
         root.modelLoading = false
-        // Speech must never turn into a slash command.
         const spoken = String(text).replace(/^[\/\s]+/, "").trim()
         root.held = false
         root._started = false
@@ -247,7 +227,7 @@ Singleton {
         }
         const full = root.compose(spoken)
         if (Ai.busy) {
-            root.prefix = full          // nothing is lost: the words go back into the input box
+            root.prefix = full
             root.lastSent = false
             root.state = "idle"
             root._flash("The AI is still answering")
@@ -298,7 +278,6 @@ Singleton {
         }
     }
 
-    // A press longer than this is talking, not a tap.
     Timer {
         id: holdTimer
         interval: 300
@@ -315,7 +294,6 @@ Singleton {
         onTriggered: root.notice = ""
     }
 
-    // Safety net: the helper normally answers within a second or two of letting go.
     Timer {
         id: finishTimer
         interval: 25000

@@ -424,7 +424,7 @@ Item {
             anchors.rightMargin: Math.round(5 * root.u)
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Math.round(5 * root.u)
-            width: Math.round(66 * root.u)
+            width: Math.round(50 * root.u)
             height: plusBtn.height
             radius: height / 2
             border.width: 1

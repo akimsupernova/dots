@@ -12,16 +12,29 @@ Item {
     width: size
     height: size
 
-    readonly property int loopMs: 10800
-    readonly property int skinMs: 900
+    readonly property int skinCount: 12
+    readonly property int skinMs: 2700
+    readonly property int fadeMs: 1500
+    readonly property int loopMs: skinCount * skinMs
     property real t: 0
 
-    NumberAnimation on t {
-        from: 0
-        to: root.loopMs
-        duration: root.loopMs
-        loops: Animation.Infinite
+    SequentialAnimation {
         running: root.busy && root.visible
+        NumberAnimation {
+            target: root
+            property: "t"
+            from: root.fadeMs
+            to: root.loopMs
+            duration: root.loopMs - root.fadeMs
+        }
+        NumberAnimation {
+            target: root
+            property: "t"
+            from: 0
+            to: root.loopMs
+            duration: root.loopMs
+            loops: Animation.Infinite
+        }
     }
 
     onTChanged: if (busy && visible) canvas.requestPaint()
@@ -94,7 +107,7 @@ Item {
     }
 
     readonly property var auras: [
-        "#ffffff", "#8b5cf6", "#ef4444", "#f472b6", "#22c55e", "#f97316",
+        "#5025ff", "#ffffff", "#ef4444", "#f472b6", "#22c55e", "#f97316",
         "#cbd5e1", "#d9f04a", "#3b82f6", "#a855f7", "#facc15", "#ef4444"
     ]
 
@@ -115,22 +128,27 @@ Item {
     function paintSkin(ctx, k, R, t) {
         const TAU = Math.PI * 2
         switch (k) {
-        case 0:
+        case 0: {
+            ctx.fillStyle = "#5025ff"
+            ctx.fillRect(-R, -R, 2 * R, 2 * R)
+            const g = ctx.createRadialGradient(-0.15 * R, -0.25 * R, 0.5 * R, -0.15 * R, -0.25 * R, 1.5 * R)
+            g.addColorStop(0.00, "rgba(190,175,255,0)")
+            g.addColorStop(0.35, "rgba(190,175,255,0.05)")
+            g.addColorStop(0.75, "rgba(195,182,255,0.55)")
+            g.addColorStop(1.00, "rgba(210,198,255,1)")
+            ctx.fillStyle = g
+            ctx.fillRect(-R, -R, 2 * R, 2 * R)
+            ctx.strokeStyle = "rgba(255,255,255,0.3)"
+            ctx.lineWidth = R * 0.05
+            ctx.beginPath()
+            ctx.arc(0, 0, R, 0, TAU)
+            ctx.stroke()
+            break
+        }
+        case 1:
             ctx.fillStyle = "#ffffff"
             ctx.fillRect(-R, -R, 2 * R, 2 * R)
             break
-        case 1: {
-            const a = TAU * t / 5400
-            const g = ctx.createLinearGradient(-R * Math.cos(a), -R * Math.sin(a), R * Math.cos(a), R * Math.sin(a))
-            g.addColorStop(0.00, "#ff9a3c")
-            g.addColorStop(0.28, "#3de0a8")
-            g.addColorStop(0.55, "#3b82f6")
-            g.addColorStop(0.80, "#a855f7")
-            g.addColorStop(1.00, "#ec4899")
-            ctx.fillStyle = g
-            ctx.fillRect(-R, -R, 2 * R, 2 * R)
-            break
-        }
         case 2: {
             ctx.fillStyle = "#ffffff"
             ctx.fillRect(-R, -R, 2 * R, 2 * R)
@@ -289,25 +307,25 @@ Item {
 
         let k = 0, f = 1
         if (busy) {
-            k = Math.floor(t / root.skinMs) % 12
-            f = Math.min(1, ((t % root.skinMs) / root.skinMs) / 0.3)
+            k = Math.floor(t / root.skinMs) % root.skinCount
+            const x = Math.min(1, (t % root.skinMs) / root.fadeMs)
+            f = x * x * (3 - 2 * x)
         }
-        const prev = (k + 11) % 12
+        const prev = (k + root.skinCount - 1) % root.skinCount
 
-        if (busy) {
-            const pulse = 0.75 + 0.25 * Math.sin(TAU * t / 600)
-            const glow = (idx, a) => {
-                const g = ctx.createRadialGradient(0, 0, R * 0.85, 0, 0, R * 1.5)
-                g.addColorStop(0, root.rgba(root.auras[idx], 0.5 * a * pulse))
-                g.addColorStop(1, root.rgba(root.auras[idx], 0))
-                ctx.fillStyle = g
-                ctx.beginPath()
-                ctx.arc(0, 0, R * 1.5, 0, TAU)
-                ctx.fill()
-            }
-            if (f < 1) glow(prev, 1 - f)
-            glow(k, f)
+        const pulse = busy ? 0.75 + 0.25 * Math.sin(TAU * t / 600) : 0.9
+        const glow = (idx, a) => {
+            const g = ctx.createRadialGradient(0, 0, R * 0.85, 0, 0, S / 2)
+            g.addColorStop(0, root.rgba(root.auras[idx], 0.6 * a * pulse))
+            g.addColorStop(0.45, root.rgba(root.auras[idx], 0.22 * a * pulse))
+            g.addColorStop(1, root.rgba(root.auras[idx], 0))
+            ctx.fillStyle = g
+            ctx.beginPath()
+            ctx.arc(0, 0, S / 2, 0, TAU)
+            ctx.fill()
         }
+        if (busy && f < 1) glow(prev, 1 - f)
+        glow(k, f)
 
         ctx.save()
         ctx.beginPath()
@@ -330,7 +348,15 @@ Item {
             if (b < 140) open = 1 - 0.88 * Math.sin(Math.PI * b / 140)
         }
         const ew = R * 0.23, eh = Math.max(ew, R * 0.55 * open), gap = R * 0.29
-        ctx.fillStyle = root.eyeColor
+
+        let purple = 1
+        if (busy) purple = (k === 0 ? f : 0) + (prev === 0 ? 1 - f : 0)
+        const ec = root.eyeColor
+        ctx.fillStyle = Qt.rgba(
+            ec.r + (1 - ec.r) * purple,
+            ec.g + (1 - ec.g) * purple,
+            ec.b + (1 - ec.b) * purple,
+            1)
         for (const side of [-1, 1]) {
             ctx.save()
             ctx.translate(ex + side * gap, ey)
