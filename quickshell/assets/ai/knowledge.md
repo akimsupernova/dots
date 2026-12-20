@@ -37,7 +37,7 @@ SUPER + / shows the live list of every binding.
 
 ## Shell parts
 - Bar: window title, system use (CPU/RAM), media, workspaces, clock, tray, status icons, weather, battery, volume. Each can be switched off in Settings.
-- Launcher, sidebar (notifications, Wi-Fi and Bluetooth menus, quick toggles for Wi-Fi, Bluetooth, Do not disturb, Microphone, Keep awake, Night light, plus calendar and pomodoro timer), power menu, lock screen (PAM), notification pop-ups, volume and brightness pop-ups, desktop clock, emoji picker (click copies), wallpaper picker, monitor settings, polkit agent, cheatsheet, name card, notepad, welcome card, USB plug notifications, and Window Overview.
+- Launcher, sidebar (notifications, Wi-Fi and Bluetooth menus, quick toggles for Wi-Fi, Bluetooth, Do not disturb, Microphone, Keep awake, Night light, Game mode, plus calendar and pomodoro timer), power menu, lock screen (PAM), notification pop-ups, volume and brightness pop-ups, desktop clock, emoji picker (click copies), wallpaper picker, monitor settings, polkit agent, cheatsheet, name card, notepad, welcome card, USB plug notifications, and Window Overview.
 - Window Overview: a fullscreen-style window switcher that displays previews/cards for open application windows. Selecting a preview is intended to focus that window and switch to its workspace when it is on another workspace.
 - Desktop clock: drag with left mouse, hold left button and scroll to resize, right-click switches digital/ring.
 
@@ -49,6 +49,7 @@ Tabs: Appearance, Clock & weather, Wallpaper (also monitor settings), Audio, AI,
 - AI: aiStyle (default/concise/detailed), aiInstructionsOn, aiInstructions, aiWidth, aiChatHeight, aiBottom, aiDraggable, aiDragKey, aiRemember, aiCloseOutside, aiTheme (none/rain/meteor/sakura/firefly), aiThemeLevel, aiStatus, aiSpecs (let the AI read spec.txt).
 - Notifications: notifTimeout (seconds), notifMax, notifCriticalSticky, notifUsb. Do not disturb is in the sidebar.
 - Lock and night light: lockWhen (battery/always/never), lockTimeout (minutes), lockScreenOff, nightTemp (2500-6500 K), nightSchedule, nightStart and nightEnd (minutes after midnight, 1260 = 21:00, 360 = 06:00). Night light needs hyprsunset.
+- Game mode (sidebar toggle): turns on Do not disturb and Keep awake, disables Hyprland animations, blur and shadows, allows tearing for fullscreen Steam games (steam_app_* windows), switches to the performance power profile (powerprofilesctl) and pauses the AI chat theme effects. The card next to it shows live GPU load, temperature, VRAM, CPU and power/clock for AMD, NVIDIA and Intel. Turning it off restores everything.
 - Window gaps/rounding sliders change Hyprland itself and are re-applied at each login; "Use config" returns to the values in hypr/modules/appearance.lua.
 
 ## Hyprland defaults (hypr/modules)

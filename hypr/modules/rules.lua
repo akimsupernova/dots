@@ -19,6 +19,15 @@ hl.window_rule({
     no_focus = true,
 })
 
+-- Let fullscreen Steam games tear to cut input latency.
+-- This only has an effect while Game mode sets general.allow_tearing to true.
+hl.window_rule({
+    name  = "game-tearing",
+    match = { class = "^steam_app_.*$" },
+
+    immediate = true,
+})
+
 hl.window_rule({
     name  = "move-hyprland-run",
     match = { class = "hyprland-run" },

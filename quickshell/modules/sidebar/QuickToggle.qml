@@ -10,6 +10,7 @@ Rectangle {
     property string status: ""
     property bool active: false
     property bool hasMenu: false
+    property bool iconOnly: false
     signal clicked()
     signal menuRequested()
 
@@ -25,14 +26,15 @@ Rectangle {
     readonly property color fg: active ? "#101216" : Theme.ink
 
     Icon {
-        x: 14 * root.u
-        y: 11 * root.u
+        x: root.iconOnly ? Math.round((root.width - width) / 2) : 14 * root.u
+        y: root.iconOnly ? Math.round((root.height - height) / 2) : 11 * root.u
         name: root.icon
-        size: Math.round(17 * root.u)
+        size: root.iconOnly ? Math.round(Math.min(root.width, root.height) * 0.62) : Math.round(17 * root.u)
         color: root.fg
     }
 
     Column {
+        visible: !root.iconOnly
         anchors.left: parent.left
         anchors.leftMargin: 14 * root.u
         anchors.right: parent.right

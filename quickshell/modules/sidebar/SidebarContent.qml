@@ -250,6 +250,26 @@ FocusScope {
                             active: Toggles.nightLight
                             onClicked: Toggles.nightLight = !Toggles.nightLight
                         }
+
+                        QuickToggle {
+                            Layout.row: 2
+                            Layout.column: 0
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: 1
+                            icon: "game-buttons"
+                            iconOnly: true
+                            active: Toggles.gameMode
+                            onClicked: Toggles.gameMode = !Toggles.gameMode
+                        }
+
+                        GameMonitor {
+                            Layout.row: 2
+                            Layout.column: 1
+                            Layout.columnSpan: 2
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                        }
                     }
                 }
             }

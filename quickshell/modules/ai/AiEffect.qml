@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import qs.common
+import qs.services
 
 Item {
     id: root
@@ -10,7 +11,7 @@ Item {
     readonly property int level: Prefs.aiThemeLevel === "low" ? 0 : (Prefs.aiThemeLevel === "high" ? 2 : 1)
     property real cornerRadius: Math.round(10 * u)
 
-    visible: kind !== "none"
+    visible: kind !== "none" && !Toggles.gameMode
 
 
     layer.enabled: visible

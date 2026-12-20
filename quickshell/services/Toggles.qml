@@ -12,6 +12,19 @@ Singleton {
     property bool nightAvailable: false
     readonly property int nightTemp: Prefs.nightTemp
 
+    property bool gameMode: false
+    property bool _gamePrevDnd: false
+    property bool _gamePrevAwake: false
+    property bool _gameRestoring: false
+
+    readonly property string _runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || "/tmp"
+    readonly property string _gameStateFile: root._runtimeDir + "/glassveil-gamemode"
+    readonly property string _gameProfileFile: root._runtimeDir + "/glassveil-prevprofile"
+    readonly property string _gameHyprOn: "hl.config({ "
+        + "animations = { enabled = false }, "
+        + "decoration = { blur = { enabled = false }, shadow = { enabled = false } }, "
+        + "general = { allow_tearing = true } })"
+
     property bool _cycling: false
     property bool _primed: false
     property bool _inWindow: false
@@ -25,6 +38,53 @@ Singleton {
     Process {
         running: root.nightLight && root.nightAvailable && !root._cycling
         command: ["hyprsunset", "-t", String(root.nightTemp)]
+    }
+
+    onGameModeChanged: {
+        if (root.gameMode) {
+            if (!root._gameRestoring) {
+                root._gamePrevDnd = Notifs.dnd
+                root._gamePrevAwake = root.keepAwake
+                Quickshell.execDetached(["sh", "-c", 'printf "%s %s" "$1" "$2" > "$3"', "sh",
+                    root._gamePrevDnd ? "1" : "0", root._gamePrevAwake ? "1" : "0", root._gameStateFile])
+                Sounds.play("gamemode")
+                Quickshell.execDetached(["notify-send", "-a", "Game mode", "-i", "input-gaming",
+                    "-h", "string:x-canonical-private-synchronous:game-mode",
+                    "Gamemode enabled", "Where FPS go brrr?"])
+            }
+            root._gameRestoring = false
+
+            Notifs.dnd = true
+            root.keepAwake = true
+            Quickshell.execDetached(["hyprctl", "eval", root._gameHyprOn])
+            Quickshell.execDetached(["sh", "-c",
+                'f="$1"; [ -s "$f" ] || powerprofilesctl get > "$f" 2>/dev/null; powerprofilesctl set performance 2>/dev/null',
+                "sh", root._gameProfileFile])
+        } else {
+            Notifs.dnd = root._gamePrevDnd
+            root.keepAwake = root._gamePrevAwake
+            Quickshell.execDetached(["hyprctl", "reload"])
+            HyprLook.init()
+            Quickshell.execDetached(["sh", "-c",
+                'p=$(cat "$1" 2>/dev/null); powerprofilesctl set "${p:-balanced}" 2>/dev/null; rm -f "$1" "$2"',
+                "sh", root._gameProfileFile, root._gameStateFile])
+        }
+    }
+
+    Process {
+        running: true
+        command: ["sh", "-c", 'cat "$1" 2>/dev/null', "sh", root._gameStateFile]
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const m = this.text.trim().match(/^([01]) ([01])$/)
+                if (!m) return
+                root._gamePrevDnd = m[1] === "1"
+                root._gamePrevAwake = m[2] === "1"
+                root._gameRestoring = true
+                root.gameMode = true
+            }
+        }
     }
 
     onNightTempChanged: {

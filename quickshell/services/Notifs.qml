@@ -12,7 +12,8 @@ Singleton {
 
     property var times: ({})
     property var soundedIds: ({})
-    readonly property var ownSoundApps: ["Pomodoro", "Battery"]
+    readonly property var ownSoundApps: ["Pomodoro", "Battery", "Game mode"]
+    readonly property var dndExemptApps: ["Game mode"]
     property real tick: Date.now()
     readonly property int toastMs: Prefs.notifTimeout * 1000
     readonly property int maxToasts: Prefs.notifMax
@@ -128,7 +129,8 @@ Singleton {
             root.times = next
 
             const critical = n.urgency === NotificationUrgency.Critical
-            if (!root.dnd || critical) {
+            const exempt = root.dndExemptApps.indexOf(n.appName) >= 0
+            if (!root.dnd || critical || exempt) {
                 root.showToast(n)
                 root.playSound(n)
             }
