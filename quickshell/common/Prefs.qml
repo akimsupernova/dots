@@ -117,7 +117,7 @@ Singleton {
         aiX:          { t: "num", min: -20000, max: 20000, int: true },
         aiY:          { t: "num", min: -20000, max: 20000, int: true },
         aiCloseOutside: { t: "bool" },
-        aiTheme:      { t: "enum", v: ["none", "rain", "meteor"] },
+        aiTheme:      { t: "enum", v: ["none", "rain", "meteor", "sakura", "firefly"] },
         aiThemeLevel: { t: "enum", v: ["low", "medium", "high"] },
         aiStatus:     { t: "bool" },
         aiSpecs:      { t: "bool" },

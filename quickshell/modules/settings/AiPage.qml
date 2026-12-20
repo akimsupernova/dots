@@ -172,7 +172,9 @@ ColumnLayout {
                 options: [
                     { value: "none",   label: "No theme" },
                     { value: "rain",   label: "Rain" },
-                    { value: "meteor", label: "Meteor" }
+                    { value: "meteor", label: "Meteor" },
+                    { value: "sakura", label: "Sakura" },
+                    { value: "firefly", label: "Firefly" }
                 ]
                 current: Prefs.aiTheme
                 onPicked: v => Prefs.set("aiTheme", v)

@@ -12,6 +12,7 @@ Item {
 
     visible: kind !== "none"
 
+
     layer.enabled: visible
     layer.smooth: true
     layer.samples: 4
@@ -47,6 +48,18 @@ Item {
         anchors.fill: parent
         active: root.kind === "meteor"
         sourceComponent: meteorComponent
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.kind === "sakura"
+        sourceComponent: sakuraComponent
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.kind === "firefly"
+        sourceComponent: fireflyComponent
     }
 
     Component {
@@ -193,6 +206,134 @@ Item {
                         radius: width / 2
                         x: -width / 2
                         y: (m.height - height) / 2
+                        color: Theme.ink
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: sakuraComponent
+
+        Item {
+            id: garden
+
+            Repeater {
+                model: [8, 14, 24][root.level]
+
+                Rectangle {
+                    id: petal
+
+                    readonly property bool tinted: Math.random() < 0.25
+                    readonly property color shade: tinted ? Theme.accent1 : (Math.random() < 0.5 ? "#ffb7d5" : "#ff8fbf")
+                    readonly property real size: Math.max(4, Math.round((5 + Math.random() * 5) * root.u))
+                    readonly property real bx: Math.random()
+                    readonly property real swayFx: 0.03 + 0.06 * Math.random()
+                    readonly property int swayK: 1 + Math.floor(Math.random() * 3)
+                    readonly property int spinK: 1 + Math.floor(Math.random() * 2)
+                    readonly property real spinDir: Math.random() < 0.5 ? -1 : 1
+                    readonly property real ox: Math.random()
+                    readonly property real offset: Math.random()
+                    readonly property int dur: 7000 + Math.round(Math.random() * 6000)
+
+                    property real phase: 0
+
+                    readonly property real p: (phase + offset) % 1
+
+                    width: size
+                    height: Math.round(size * 1.3)
+                    topLeftRadius: width
+                    bottomRightRadius: width
+                    topRightRadius: width * 0.15
+                    bottomLeftRadius: width * 0.15
+                    color: Qt.alpha(shade, 0.8)
+                    antialiasing: true
+
+                    x: garden.width * (0.05 + 0.9 * bx) + garden.width * swayFx * Math.sin(2 * Math.PI * (p * swayK + ox))
+                    y: -height + (garden.height + height * 2) * p
+                    rotation: spinDir * 360 * spinK * p + ox * 360
+
+                    NumberAnimation on phase {
+                        from: 0
+                        to: 1
+                        duration: petal.dur
+                        loops: Animation.Infinite
+                        running: petal.visible
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: fireflyComponent
+
+        Item {
+            id: meadow
+
+            Repeater {
+                model: [10, 18, 30][root.level]
+
+                Item {
+                    id: fly
+
+                    readonly property bool tinted: Math.random() < 0.4
+                    readonly property color glow: tinted ? Theme.accent1 : "#d9ff7a"
+                    readonly property real size: Math.max(2, Math.round((2 + Math.random() * 2.5) * root.u))
+                    readonly property real bx: 0.06 + 0.88 * Math.random()
+                    readonly property real by: 0.06 + 0.88 * Math.random()
+                    readonly property real ampFx: 0.04 + 0.08 * Math.random()
+                    readonly property real ampFy: 0.04 + 0.1 * Math.random()
+                    readonly property real ampX: meadow.width * ampFx
+                    readonly property real ampY: meadow.height * ampFy
+                    readonly property int kx: 1 + Math.floor(Math.random() * 3)
+                    readonly property int ky: 1 + Math.floor(Math.random() * 3)
+                    readonly property int kt: 4 + Math.floor(Math.random() * 6)
+                    readonly property real ox: Math.random()
+                    readonly property real oy: Math.random()
+                    readonly property real ot: Math.random()
+                    readonly property int dur: 16000 + Math.round(Math.random() * 14000)
+
+                    property real phase: 0
+
+                    readonly property real blink: Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (phase * kt + ot)), 2)
+
+                    width: size
+                    height: size
+                    x: meadow.width * bx + ampX * Math.sin(2 * Math.PI * (phase * kx + ox))
+                    y: meadow.height * by + ampY * Math.sin(2 * Math.PI * (phase * ky + oy))
+                    opacity: 0.12 + 0.88 * blink
+
+                    NumberAnimation on phase {
+                        from: 0
+                        to: 1
+                        duration: fly.dur
+                        loops: Animation.Infinite
+                        running: fly.visible
+                    }
+
+                    Rectangle {
+                        width: fly.size * 6
+                        height: width
+                        radius: width / 2
+                        x: (fly.size - width) / 2
+                        y: (fly.size - height) / 2
+                        color: Qt.alpha(fly.glow, 0.1)
+                    }
+
+                    Rectangle {
+                        width: fly.size * 3
+                        height: width
+                        radius: width / 2
+                        x: (fly.size - width) / 2
+                        y: (fly.size - height) / 2
+                        color: Qt.alpha(fly.glow, 0.28)
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: width / 2
                         color: Theme.ink
                     }
                 }

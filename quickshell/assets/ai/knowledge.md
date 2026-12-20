@@ -46,7 +46,7 @@ Tabs: Appearance, Clock & weather, Wallpaper (also monitor settings), Audio, AI,
 - Appearance: glass = Glassveil style (auto/light/dark, changes shell and apps), accent, uiScale (1.0-1.6), barHeight (20-40), gap around bar (0-12), radius (0-20), fontSize (11-16), winGap / winGapOut / winRounding (-1 means use the Hyprland config), bar switches barTitle, barResources, barMedia, barWorkspaces, barClock, barTray, barStatus, barBattery, barVolume.
 - Clock: clockStyle (digital/ring), clockZoom, clockRing (day/battery), clockDate, clockWeather, clock24h.
 - Audio: audioStep (1-10), audioMax (100-150), audioOsd.
-- AI: aiStyle (default/concise/detailed), aiInstructionsOn, aiInstructions, aiWidth, aiChatHeight, aiBottom, aiDraggable, aiDragKey, aiRemember, aiCloseOutside, aiTheme (none/rain/meteor), aiThemeLevel, aiStatus, aiSpecs (let the AI read spec.txt).
+- AI: aiStyle (default/concise/detailed), aiInstructionsOn, aiInstructions, aiWidth, aiChatHeight, aiBottom, aiDraggable, aiDragKey, aiRemember, aiCloseOutside, aiTheme (none/rain/meteor/sakura/firefly), aiThemeLevel, aiStatus, aiSpecs (let the AI read spec.txt).
 - Notifications: notifTimeout (seconds), notifMax, notifCriticalSticky, notifUsb. Do not disturb is in the sidebar.
 - Lock and night light: lockWhen (battery/always/never), lockTimeout (minutes), lockScreenOff, nightTemp (2500-6500 K), nightSchedule, nightStart and nightEnd (minutes after midnight, 1260 = 21:00, 360 = 06:00). Night light needs hyprsunset.
 - Window gaps/rounding sliders change Hyprland itself and are re-applied at each login; "Use config" returns to the values in hypr/modules/appearance.lua.
