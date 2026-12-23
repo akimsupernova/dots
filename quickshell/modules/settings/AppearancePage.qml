@@ -40,42 +40,6 @@ ColumnLayout {
                 onPicked: v => Prefs.set("glass", v)
             }
         }
-
-        SettingRow {
-            stacked: true
-            label: "Accent color"
-
-            Flow {
-                Layout.fillWidth: true
-                spacing: Math.round(8 * root.u)
-
-                GlassButton {
-                    text: "Auto"
-                    selected: Prefs.accent === ""
-                    onClicked: Prefs.set("accent", "")
-                }
-
-                Repeater {
-                    model: ["#33ccff", "#5be38a", "#ffd166", "#ff9f6b", "#ff6b9d", "#b794f6"]
-
-                    Rectangle {
-                        required property string modelData
-                        width: Math.round(26 * root.u)
-                        height: width
-                        radius: width / 2
-                        color: modelData
-                        border.width: Prefs.accent === modelData ? 3 : 0
-                        border.color: Theme.ink
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Prefs.set("accent", parent.modelData)
-                        }
-                    }
-                }
-            }
-        }
     }
 
     Card {
