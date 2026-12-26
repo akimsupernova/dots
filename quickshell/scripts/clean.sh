@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-find "$HOME/.cache" -mindepth 1 -maxdepth 1 ! -name 'wallpaper-thumbs' -exec rm -rf {} +
+find "$HOME/.cache" -mindepth 1 -maxdepth 1 ! -name 'wallpaper-thumbs' ! -name 'mesa_shader_cache*' ! -name 'radv_builtin_shaders*' -exec rm -rf -- {} +
 
 pkexec /usr/bin/bash -c '
     pacman -Scc --noconfirm
