@@ -14,10 +14,14 @@ WELCOME_PENDING="$STATE_DIR/welcome-pending"
 SPEC_FILE="$CONFIG_DIR/glassveil/spec.txt"
 BACKUP_ROOT=""
 PRESERVE_DIR=""
+SDDM_CONF="/etc/sddm.conf.d/zz-glassveil-autologin.conf"
+SDDM_SESSION="hyprland.desktop"
 
 ASSUME_YES=0
 DRY_RUN=0
 SKIP_DEPS=0
+AUTOLOGIN=0
+RELOGIN="false"
 REBOOT_MODE="ask"
 NEED_RELOGIN=0
 PM_FLAGS=()
@@ -220,6 +224,9 @@ Commands:
   uninstall   Remove the installed dotfiles and restore the original configs.
   deps        Install yay + packages only.
   specs       Write the PC specs for the AI panel.
+  autologin   Enable SDDM auto-login into Hyprland.
+  no-autologin
+              Remove the auto-login configuration.
   help        Show this help.
 
 Options:
@@ -227,6 +234,8 @@ Options:
   -n, --dry-run   Show what would be done without changing anything.
   --no-deps       skip package installation, dotfiles only.
   --reboot        Reboot when finished.
+  --autologin     Also enable SDDM auto-login during install.
+  --relogin       With auto-login: log in again automatically after logout.
 USAGE
 }
 
@@ -889,6 +898,72 @@ generate_specs() {
   info "Saved PC specs for the AI panel: $SPEC_FILE"
 }
 
+enable_sddm() {
+  local link="/etc/systemd/system/display-manager.service" current=""
+
+  if [[ -L "$link" ]]; then
+    current="$(basename "$(readlink "$link")")"
+  fi
+
+  if [[ -n "$current" && "$current" != "sddm.service" ]]; then
+    if ! confirm "$current is the active display manager. Replace it with SDDM?"; then
+      warn "Keeping $current; auto-login was not configured."
+      return 1
+    fi
+    run sudo systemctl disable "$current"
+  fi
+
+  run sudo systemctl enable sddm.service
+  run sudo systemctl set-default graphical.target
+}
+
+setup_autologin() {
+  check_arch
+  check_not_root
+
+  local user session_file="/usr/share/wayland-sessions/$SDDM_SESSION"
+  user="$(id -un)"
+
+  step "Setting up SDDM auto-login into Hyprland"
+  warn "Anyone who can power on this PC will reach your desktop without a password."
+
+  if ! pacman -Qq sddm >/dev/null 2>&1; then
+    run sudo pacman -S --needed "${PM_FLAGS[@]}" sddm
+  fi
+
+  if [[ ! -f "$session_file" ]] && ((!DRY_RUN)); then
+    die "$session_file was not found. Install Hyprland first: sudo pacman -S hyprland"
+  fi
+
+  enable_sddm || return 0
+
+  run sudo install -d -m 755 "$(dirname "$SDDM_CONF")"
+  if ((DRY_RUN)); then
+    info "[dry-run] would write $SDDM_CONF (User=$user, Session=$SDDM_SESSION, Relogin=$RELOGIN)"
+  else
+    printf '[Autologin]\nUser=%s\nSession=%s\nRelogin=%s\n' "$user" "$SDDM_SESSION" "$RELOGIN" |
+      sudo tee "$SDDM_CONF" >/dev/null
+    sudo chmod 644 "$SDDM_CONF"
+  fi
+
+  if grep -qE '^[[:space:]]*\[Autologin\]' /etc/sddm.conf 2>/dev/null; then
+    warn "/etc/sddm.conf also has an [Autologin] section, which overrides $SDDM_CONF. Remove that section."
+  fi
+
+  info "Auto-login is configured for '$user'. It takes effect after a reboot."
+}
+
+remove_autologin() {
+  check_not_root
+  if [[ ! -f "$SDDM_CONF" ]]; then
+    info "No auto-login configuration from this script was found."
+    return 0
+  fi
+  step "Removing SDDM auto-login"
+  run sudo rm -f "$SDDM_CONF"
+  info "Auto-login removed. SDDM will ask for your password at the next boot."
+}
+
 ask_reboot() {
   if [[ "$REBOOT_MODE" != "yes" ]]; then return 0; fi
   info "Rebooting..."
@@ -984,11 +1059,17 @@ do_install() {
     schedule_welcome
   fi
 
+  if ((AUTOLOGIN)); then
+    setup_autologin
+  elif ((!ASSUME_YES)) && confirm "Log in to Hyprland automatically at boot (SDDM, no password)?"; then
+    setup_autologin
+  fi
+
   STEP=""
   echo
   info "Reboot your PC."
   info "Press SUPER + / to open the cheatsheet."
-  if ((first_install)); then
+  if ((first_install)) && [[ ! -L /etc/systemd/system/display-manager.service ]]; then
     info "No display manager? Install one (sudo pacman -S sddm && sudo systemctl enable sddm) or start Hyprland from the TTY."
   fi
   echo
@@ -1034,6 +1115,7 @@ do_uninstall() {
   done < "$MANIFEST"
 
   if ((DRY_RUN)); then
+    remove_autologin
     info "[dry-run] done; nothing was changed."
     return 0
   fi
@@ -1048,6 +1130,8 @@ do_uninstall() {
   if [[ -d "$BACKUP_ROOT" ]]; then
     warn "Leftovers remain in $BACKUP_ROOT (not created by this script); not removed."
   fi
+  remove_autologin
+
   STEP=""
   info "Uninstall complete. Your original configs have been restored."
 }
@@ -1060,6 +1144,8 @@ for arg in "$@"; do
     -y|--yes)     ASSUME_YES=1 ;;
     -n|--dry-run) DRY_RUN=1 ;;
     --no-deps)    SKIP_DEPS=1 ;;
+    --autologin)  AUTOLOGIN=1 ;;
+    --relogin)    RELOGIN="true" ;;
     --reboot)     REBOOT_MODE="yes" ;;
     --no-reboot)  REBOOT_MODE="no" ;;
     -h|--help)    CMD="help" ;;
@@ -1089,6 +1175,8 @@ case "${CMD:-help}" in
   uninstall) do_uninstall ;;
   deps)      check_not_root; build_flags; install_packages ;;
   specs)     check_not_root; step "Saving PC specs for the AI panel"; generate_specs || die "Could not write $SPEC_FILE." ;;
+  autologin) build_flags; setup_autologin ;;
+  no-autologin) remove_autologin ;;
   welcome)   check_not_root; schedule_welcome; info "Goodbye" ;;
   help)      usage ;;
   *)         usage; die "Unknown command: $CMD" ;;
