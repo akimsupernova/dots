@@ -3,7 +3,6 @@ set -Eeuo pipefail
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
 HYPR_DIR="$CONFIG_DIR/hypr"
-TAG="Written by ./driver (Glassveil Shell)"
 
 ASSUME_YES=0
 DRY_RUN=0
@@ -408,8 +407,7 @@ plan_gpu() {
     case "$v" in
       1002)
         add_pkg vulkan-radeon
-        add_opt libva-mesa-driver mesa-vdpau
-        if ((MULTILIB)); then add_opt lib32-vulkan-radeon lib32-libva-mesa-driver lib32-mesa-vdpau; fi
+        if ((MULTILIB)); then add_opt lib32-vulkan-radeon; fi
         ;;
       8086)
         add_pkg vulkan-intel
@@ -457,12 +455,12 @@ plan_nvidia() {
       ;;
   esac
 
-  if [[ "$NV_BRANCH" == "modern" || "$NV_BRANCH" == "legacy" ]]; then
+  if [[ "$NV_BRANCH" == "legacy" ]]; then
     add_unit nvidia-suspend.service later
     add_unit nvidia-resume.service later
     add_unit nvidia-hibernate.service later
-    NEED_INITRAMFS=1
   fi
+  if [[ "$NV_BRANCH" != "old" ]]; then NEED_INITRAMFS=1; fi
 }
 
 plan_network() {
@@ -771,7 +769,7 @@ enable_unit() {
     printf '\033[1;35m[DRY]\033[0m systemctl enable%s %s\n' "$( [[ "$mode" == "now" ]] && printf ' --now')" "$unit"
     return 0
   fi
-  if ! systemctl list-unit-files "$unit" 2>/dev/null | grep -q "^$unit"; then
+  if ! grep -q "^$unit" < <(systemctl list-unit-files "$unit" 2>/dev/null || true); then
     warn "Unit $unit does not exist on this system; skipped."
     return 0
   fi
@@ -785,11 +783,11 @@ enable_unit() {
 configure_nvidia() {
   if [[ "$NV_BRANCH" != "modern" && "$NV_BRANCH" != "legacy" ]]; then return 0; fi
   step "Configuring the NVIDIA driver"
-  write_root_file /etc/modprobe.d/nvidia-driver.conf "# $TAG
-# Kernel mode setting is required for Wayland (Hyprland).
-options nvidia_drm modeset=1 fbdev=1
-# Keep video memory across suspend/resume (works with the nvidia-suspend/resume services).
-options nvidia NVreg_PreserveVideoMemoryAllocations=1"
+  local options="options nvidia_drm modeset=1 fbdev=1"
+  if [[ "$NV_BRANCH" == "legacy" ]]; then
+    options+=$'\noptions nvidia NVreg_PreserveVideoMemoryAllocations=1'
+  fi
+  write_root_file /etc/modprobe.d/nvidia-driver.conf "$options"
 
   if ((HYBRID)); then
     info "Hybrid graphics: the integrated GPU stays the main one; run an app on the NVIDIA GPU with: prime-run <app>"
@@ -807,8 +805,6 @@ options nvidia NVreg_PreserveVideoMemoryAllocations=1"
   fi
   mkdir -p "$HYPR_DIR/custom"
   cat > "$lua" <<LUA
--- $TAG
--- NVIDIA environment for Hyprland (single NVIDIA GPU).
 hl.env("LIBVA_DRIVER_NAME", "nvidia")
 hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
 hl.env("NVD_BACKEND", "direct")
