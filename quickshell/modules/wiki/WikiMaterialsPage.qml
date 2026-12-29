@@ -10,7 +10,7 @@ Item {
     readonly property bool live: opacity > 0.05
     readonly property var el: mat.elements[page.sel - 1]
 
-    readonly property real gap: Math.max(3, Math.round(3.5 * u))
+    readonly property real gap: Math.max(3, Math.round(4 * u))
     readonly property real fGap: Math.round(16 * u)
     readonly property real topY: Math.round(118 * u)
     readonly property real availH: height - topY - Math.round(112 * u)
@@ -44,38 +44,51 @@ Item {
             color: parent.valueColor
             font.family: Theme.font
             font.pixelSize: Math.round(12 * parent.fu)
-            font.bold: true
+            font.weight: Font.DemiBold
         }
     }
 
     Column {
         id: head
         anchors.top: parent.top
-        anchors.topMargin: Math.round(34 * page.u)
+        anchors.topMargin: Math.round(30 * page.u)
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: 6 * page.u
 
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 12 * page.u
-            Icon {
+
+            Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                name: "flask"
-                size: Math.round(28 * page.u)
-                color: WikiPalette.hi
+                width: Math.round(36 * page.u)
+                height: Math.round(36 * page.u)
+                radius: 12 * page.u
+                color: Qt.alpha(WikiPalette.hi, WikiPalette.light ? 0.14 : 0.18)
+                border.width: 1
+                border.color: Qt.alpha(WikiPalette.hi, 0.30)
+
+                Icon {
+                    anchors.centerIn: parent
+                    name: "flask"
+                    size: Math.round(18 * page.u)
+                    color: WikiPalette.hi
+                }
             }
+
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Periodic Table of Elements"
                 color: WikiPalette.ink
                 font.family: Theme.font
-                font.pixelSize: Math.round(28 * page.u)
-                font.bold: true
+                font.pixelSize: Math.round(26 * page.u)
+                font.weight: Font.Bold
+                font.letterSpacing: -0.5 * page.u
             }
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "118 elements  ·  hover an element to see its details"
+            text: "118 elements  ·  hover any tile to inspect atomic properties"
             color: WikiPalette.inkDim
             font.family: Theme.font
             font.pixelSize: Math.round(10.5 * page.u)
@@ -95,15 +108,15 @@ Item {
             y: 0
             width: 10 * page.cw + 9 * page.gap
             height: 3 * page.ch + 2 * page.gap
-            radius: 16 * page.u
+            radius: 20 * page.u
             color: WikiPalette.card
             border.width: 1
-            border.color: WikiPalette.line
+            border.color: WikiPalette.lineStrong
 
             Row {
                 id: infoRow
                 anchors.fill: parent
-                anchors.margins: Math.round(12 * page.u)
+                anchors.margins: Math.round(14 * page.u)
                 spacing: Math.round(18 * page.u)
 
                 readonly property real rest: width - preview.width - 2 * spacing
@@ -138,16 +151,35 @@ Item {
                             color: WikiPalette.ink
                             font.family: Theme.font
                             font.pixelSize: Math.round(22 * page.u)
-                            font.bold: true
+                            font.weight: Font.Bold
+                            font.letterSpacing: -0.3 * page.u
                         }
-                        Text {
+                        Rectangle {
                             id: sub
-                            text: page.el.sym + "  ·  " + page.el.z
-                            color: WikiPalette.hi
-                            font.family: Theme.font
-                            font.pixelSize: Math.round(12 * page.u)
-                            font.bold: true
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: Math.round(22 * page.u)
+                            width: subText.implicitWidth + 14 * page.u
+                            radius: height / 2
+                            color: Qt.alpha(page.el.tone, 0.18)
+                            border.width: 1
+                            border.color: Qt.alpha(page.el.tone, 0.40)
+
+                            Text {
+                                id: subText
+                                anchors.centerIn: parent
+                                text: page.el.sym + "  ·  " + page.el.z
+                                color: WikiPalette.ink
+                                font.family: Theme.font
+                                font.pixelSize: Math.round(10.5 * page.u)
+                                font.weight: Font.Bold
+                            }
                         }
+                    }
+
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: WikiPalette.line
                     }
 
                     Grid {
@@ -212,27 +244,27 @@ Item {
             y: 0
             width: 5 * page.cw + 4 * page.gap
             height: page.ch
-            radius: 14 * page.u
+            radius: 16 * page.u
             color: WikiPalette.card
             border.width: 1
             border.color: WikiPalette.line
 
             Row {
                 anchors.centerIn: parent
-                spacing: Math.round(24 * page.u)
+                spacing: Math.round(20 * page.u)
 
                 Repeater {
                     model: ["solid", "gas", "liquid", "synth"]
 
                     Row {
                         required property string modelData
-                        spacing: 8 * page.u
+                        spacing: 7 * page.u
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.round(12 * page.u)
+                            width: Math.round(11 * page.u)
                             height: width
                             radius: 4 * page.u
-                            color: Qt.alpha(mat.toneFor(modelData), 0.55)
+                            color: Qt.alpha(mat.toneFor(modelData), 0.48)
                             border.width: 1
                             border.color: mat.toneFor(modelData)
                         }
@@ -241,7 +273,8 @@ Item {
                             text: mat.kindLabel(modelData)
                             color: WikiPalette.ink
                             font.family: Theme.font
-                            font.pixelSize: Math.round(10.5 * page.u)
+                            font.pixelSize: Math.round(10 * page.u)
+                            font.weight: Font.Medium
                         }
                     }
                 }
@@ -259,6 +292,7 @@ Item {
             color: WikiPalette.inkDim
             font.family: Theme.font
             font.pixelSize: Math.round(10 * page.u)
+            font.weight: Font.Medium
         }
         Text {
             x: 0
@@ -271,6 +305,7 @@ Item {
             color: WikiPalette.inkDim
             font.family: Theme.font
             font.pixelSize: Math.round(10 * page.u)
+            font.weight: Font.Medium
         }
 
         Repeater {

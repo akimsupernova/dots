@@ -11,82 +11,89 @@ Rectangle {
     property int order: 0
     property real enter: 0
     readonly property real u: Theme.u
+    readonly property bool hovered: cardHover.hovered
     default property alias content: body.data
 
     Layout.fillWidth: true
-    implicitHeight: inner.implicitHeight + 40 * u
-    radius: 20 * u
-    color: WikiPalette.card
+    implicitHeight: inner.implicitHeight + 44 * u
+    radius: 22 * u
+    color: "transparent"
     border.width: 1
-    border.color: WikiPalette.line
+    border.color: hovered ? Qt.alpha(WikiPalette.hi, 0.28) : WikiPalette.line
     opacity: enter
-    transform: Translate { y: (1 - card.enter) * 18 * card.u }
+    transform: Translate { y: (1 - card.enter) * 16 * card.u }
+
+    Behavior on border.color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+    HoverHandler { id: cardHover }
 
     Component.onCompleted: enterAnim.start()
 
     SequentialAnimation {
         id: enterAnim
-        PauseAnimation { duration: 120 + card.order * 60 }
-        NumberAnimation { target: card; property: "enter"; from: 0; to: 1; duration: 480; easing.type: Easing.OutCubic }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        radius: card.radius
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.inkA(0.05) }
-            GradientStop { position: 0.5; color: Theme.inkA(0.0) }
-        }
+        PauseAnimation { duration: 80 + card.order * 45 }
+        NumberAnimation { target: card; property: "enter"; from: 0; to: 1; duration: 420; easing.type: Easing.OutCubic }
     }
 
     ColumnLayout {
         id: inner
         anchors.fill: parent
-        anchors.margins: 20 * card.u
-        spacing: 14 * card.u
+        anchors.margins: 22 * card.u
+        spacing: 16 * card.u
 
         RowLayout {
-            spacing: 11 * card.u
+            Layout.fillWidth: true
+            spacing: 12 * card.u
 
             Rectangle {
                 visible: card.icon !== ""
-                Layout.preferredWidth: Math.round(36 * card.u)
-                Layout.preferredHeight: Math.round(36 * card.u)
-                radius: 11 * card.u
-                color: Qt.alpha(WikiPalette.hi, 0.16)
+                Layout.preferredWidth: Math.round(38 * card.u)
+                Layout.preferredHeight: Math.round(38 * card.u)
+                radius: 12 * card.u
+                color: Qt.alpha(WikiPalette.hi, WikiPalette.light ? 0.14 : 0.18)
+                border.width: 1
+                border.color: Qt.alpha(WikiPalette.hi, 0.28)
 
                 Icon {
                     anchors.centerIn: parent
                     name: card.icon
-                    size: Math.round(19 * card.u)
+                    size: Math.round(18 * card.u)
                     color: WikiPalette.hi
                 }
             }
 
             Column {
-                spacing: 1 * card.u
+                Layout.fillWidth: true
+                spacing: 2 * card.u
                 Text {
                     text: card.title
                     color: WikiPalette.ink
                     font.family: Theme.font
-                    font.pixelSize: Math.round(15 * card.u)
-                    font.bold: true
+                    font.pixelSize: Math.round(14.5 * card.u)
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: -0.2 * card.u
                 }
                 Text {
                     visible: card.subtitle !== ""
                     text: card.subtitle
                     color: WikiPalette.inkFaint
                     font.family: Theme.font
-                    font.pixelSize: Math.round(10 * card.u)
+                    font.pixelSize: Math.round(10.5 * card.u)
                 }
             }
+        }
+
+        Rectangle {
+            height: Math.max(2, Math.round(2 * card.u))
+            radius: height / 2
+            color: Theme.accent1
+            Layout.preferredWidth: 28 * card.u * card.enter
         }
 
         ColumnLayout {
             id: body
             Layout.fillWidth: true
-            spacing: 9 * card.u
+            spacing: 10 * card.u
         }
-
     }
 }

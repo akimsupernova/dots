@@ -9,8 +9,8 @@ Text {
     Layout.fillWidth: true
     color: strong ? WikiPalette.ink : WikiPalette.inkDim
     wrapMode: Text.WordWrap
-    lineHeight: 1.15
+    lineHeight: 1.28
     font.family: Theme.font
     font.pixelSize: Math.round(size * Theme.u)
-    font.bold: strong
+    font.weight: strong ? Font.DemiBold : Font.Normal
 }

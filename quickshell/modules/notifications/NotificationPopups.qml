@@ -23,7 +23,7 @@ Scope {
             readonly property int maxPill: Math.round(400 * u)
             readonly property int edgeTop: Theme.gap + Theme.barHeight - 1
 
-            readonly property bool barHidden: Fullscreen.active
+            readonly property bool barHidden: Fullscreen.active || UiState.wikiOpen
             readonly property int fixedH: Math.max(1, Math.min(
                 Prefs.notifMax * Math.round(150 * win.u),
                 (win.screen ? win.screen.height : 1080) - win.edgeTop))

@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import qs.common
+import qs.services
 
 Scope {
     id: host
@@ -11,6 +12,8 @@ Scope {
     property bool open: false
     property bool alive: false
     property int page: 0
+
+    onAliveChanged: UiState.wikiOpen = alive
 
     onOpenChanged: {
         if (open) {

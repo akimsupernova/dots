@@ -8,6 +8,7 @@ Singleton {
 
     property bool sidebarOpen: false
     property bool settingsOpen: false
+    property bool wikiOpen: false
 
     onSidebarOpenChanged: if (sidebarOpen) settingsOpen = false
     onSettingsOpenChanged: if (settingsOpen) sidebarOpen = false

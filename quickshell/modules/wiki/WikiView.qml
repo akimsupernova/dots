@@ -20,7 +20,7 @@ Item {
         appear = open ? 1 : 0
         forceActiveFocus()
     }
-    Behavior on appear { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+    Behavior on appear { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
 
     function go(p) {
         page = Math.max(0, Math.min(pageCount - 1, p))
@@ -61,7 +61,7 @@ Item {
             width: stage.width * 2
             height: stage.height
             x: -root.page * stage.width
-            Behavior on x { NumberAnimation { duration: 560; easing.type: Easing.OutCubic } }
+            Behavior on x { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
 
             WikiGuidePage {
                 id: guide
@@ -70,6 +70,7 @@ Item {
                 height: stage.height
                 opacity: 1 - Math.min(1, Math.abs(track.x + x) / stage.width)
                 onLinkRequested: url => root.linkRequested(url)
+                onPageRequested: targetPage => root.go(targetPage)
             }
 
             WikiMaterialsPage {
@@ -85,19 +86,19 @@ Item {
     Rectangle {
         id: dock
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 30 * root.u
+        anchors.bottomMargin: Math.round(26 * root.u)
         anchors.horizontalCenter: parent.horizontalCenter
-        height: Math.round(48 * root.u)
-        width: dockRow.implicitWidth + 24 * root.u
+        height: Math.round(52 * root.u)
+        width: dockRow.implicitWidth + 18 * root.u
         radius: height / 2
-        color: Theme.tint
+        color: WikiPalette.surfaceElevated
         border.width: 1
-        border.color: Qt.alpha(Theme.accent1, 0.4)
+        border.color: WikiPalette.lineStrong
 
         Row {
             id: dockRow
             anchors.centerIn: parent
-            spacing: 10 * root.u
+            spacing: 8 * root.u
 
             Repeater {
                 model: [ { i: "book", t: "Guide" }, { i: "table", t: "Elements" } ]
@@ -107,11 +108,14 @@ Item {
                     required property var modelData
                     readonly property bool active: root.page === index
                     anchors.verticalCenter: parent.verticalCenter
-                    height: Math.round(32 * root.u)
-                    width: pill.implicitWidth + 26 * root.u
+                    height: Math.round(36 * root.u)
+                    width: pill.implicitWidth + 24 * root.u
                     radius: height / 2
-                    color: active ? Qt.alpha(WikiPalette.hi, 0.22) : (pa.containsMouse ? Theme.inkA(0.08) : "transparent")
-                    Behavior on color { ColorAnimation { duration: 140 } }
+                    color: active ? Qt.alpha(WikiPalette.hi, WikiPalette.light ? 0.18 : 0.24)
+                                  : (pa.containsMouse ? Theme.inkA(0.07) : "transparent")
+                    border.width: active ? 1 : 0
+                    border.color: active ? Qt.alpha(WikiPalette.hi, 0.38) : "transparent"
+                    Behavior on color { ColorAnimation { duration: 150 } }
 
                     Row {
                         id: pill
@@ -128,8 +132,8 @@ Item {
                             text: modelData.t
                             color: active ? WikiPalette.ink : WikiPalette.inkDim
                             font.family: Theme.font
-                            font.pixelSize: Math.round(10 * root.u)
-                            font.bold: active
+                            font.pixelSize: Math.round(10.5 * root.u)
+                            font.weight: active ? Font.DemiBold : Font.Medium
                         }
                     }
                     MouseArea {
@@ -145,7 +149,7 @@ Item {
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 1
-                height: 22 * root.u
+                height: Math.round(22 * root.u)
                 color: WikiPalette.line
             }
 
