@@ -9,7 +9,7 @@
 <h1 align="center">Glassveil Shell</h1>
 
 <p align="center">
-  A minimal Hyprland desktop environment, built with Quickshell.
+  A minimal Hyprland desktop environment built with Quickshell.
 </p>
 
 <p align="center">
@@ -106,7 +106,7 @@ Installer options:
 
 ```bash
 ./setup install             # packages + dotfiles
-./setup install --autologin # Install the dotfiles and enable auto-login
+./setup install --autologin # install the dotfiles and enable auto-login
 ./setup install --no-deps   # dotfiles only; skip packages
 ./setup install -n          # dry run: preview all actions without making changes
 ./setup install -y          # confirm all prompts automatically
@@ -217,17 +217,6 @@ Operating notes:
 
 `SUPER` denotes the Windows key. Press `SUPER + /` to display a live reference of all key bindings.
 
-### Optional: Steam
-
-Steam requires the `[multilib]` repository. Remove the `#` from the `[multilib]` section and the `Include` line beneath it in `/etc/pacman.conf`, then install Steam.
-
-<details>
-<summary><b>Steam installation</b></summary>
-
-```bash
-sudo pacman -Syu steam
-```
-
 </details>
 
 ## Settings Panel
@@ -251,7 +240,7 @@ The three sliders under **App windows** modify Hyprland directly. Until a slider
 
 ### Monitor Settings
 
-Located at the end of the Wallpaper tab. Select a monitor on the layout map and drag it to reposition it. Resolution, refresh rate, rotation, scale and position are configurable.
+Located at the end of the Wallpaper tab. Select a monitor on the layout map and drag to reposition. Resolution, refresh rate, rotation, scale and position are configurable.
 
 After you select **Apply**, you have 10 seconds to confirm with **Keep**. If no action is taken, the previous settings are restored automatically, which prevents loss of the display. Saved settings are written to `~/.config/hypr/modules/monitors.lua`.
 
@@ -323,7 +312,7 @@ Voice input uses push-to-talk and runs entirely on your computer; no audio is se
 
 1. Run `/voice setup` once. It opens a terminal, installs [faster-whisper](https://github.com/SYSTRAN/faster-whisper) in its own virtual environment, and downloads a speech model (approximately 480 MB for `small`; use `/voice setup base` for a smaller model or `medium` for greater accuracy).
 2. **Hold the orb** in the send pill with your mouse, or **hold Enter**, and speak. The spectrum animation indicates that the microphone is active. Your spoken words appear in the input box after any text you have already entered.
-3. **Release to send.** The transcribed message is sent automatically, without another Enter press. Brief clicks and Enter presses still send typed messages as usual. If the input box already contains text, the microphone activates only after you hold for approximately 0.3 seconds. Press `Esc` to cancel a recording. Recordings stop automatically after 30 seconds. Messages beginning with `/` are not dictated into.
+3. **Release to send.** The transcribed message is sent automatically, without another Enter press. Brief clicks and Enter presses still send typed messages as usual. If the input box already contains text, the microphone activates only after you hold for approximately 0.3 seconds. Press `Esc` to cancel a recording. Recordings stop automatically after 30 seconds. Dictation is skipped when a message starts with /.
 
 Notes:
 
@@ -346,14 +335,14 @@ The file appears as a small tag above the input bar. Select **x** to remove it. 
 | File type | Handling | Supported by |
 | --- | --- | --- |
 | Text, code, logs, Markdown, JSON, CSV | The text is appended to your message (very long files are truncated). | All providers |
-| PDF | The text is extracted and appended to your message | All providers |
+| PDF | The text is extracted and appended to your message. | All providers |
 | Images (PNG, JPEG; WebP, GIF and BMP with `python-pillow`) | The image is sent to the model. | Ollama models with image support |
 
 Considerations:
 
 - The model must support image input. Suitable options include `qwen3.5`, `gemma3`, `llama3.2-vision` and `qwen2.5vl`. If the model does not support images, the panel notifies you and does not send the image.
 - Clipboard attachment requires `wl-clipboard` (provided by the installer).
-- The built-in file picker offers shortcuts to Home, Downloads, Documents and Pictures, a name filter, an option to show hidden files and thumbnails for images. Select a file to attach it, or hold `Ctrl` while selecting to attach several files in succession. Press `Esc` to close it.
+- The built-in file picker offers shortcuts to Home, Downloads, Documents and Pictures, a name filter, an option to show hidden files, and image thumbnails. Select a file to attach it, or hold `Ctrl` while selecting to attach several files in succession. Press `Esc` to close it.
 - PDF extraction requires `poppler` (provided by the installer). Scanned PDFs contain no extractable text.
 - Attached text remains in the chat, so follow-up questions about it can be asked later.
 
@@ -515,7 +504,7 @@ Notes:
 
 The AI panel is aware that it runs inside Glassveil Shell. It has built-in notes about these dotfiles (`quickshell/assets/ai/knowledge.md`: key bindings, settings, file locations, theming and troubleshooting) and can see which Settings values you have changed.
 
-For hardware information it never executes commands. Instead, `./setup install` writes `~/.config/glassveil/spec.txt` on first installation (and later, if the file is missing). The file contains:
+For hardware information. Instead, `./setup install` writes `~/.config/glassveil/spec.txt` on first installation (and later, if the file is missing). The file contains:
 
 - OS, kernel, boot mode (UEFI or BIOS), Hyprland version, laptop or desktop
 - CPU model, cores and threads
@@ -575,7 +564,7 @@ The clock and weather are configured under **Settings → Clock & weather**.
 
 **Desktop clock.** Drag it with the left mouse button. **Hold the left button and scroll** to resize it. **Right-click** to switch between the digital and round styles.
 
-The ring indicates how much of the day has elapsed. To display battery level instead, set **Ring shows** to *Battery* in Settings → Clock & weather. On a PC without a battery, the ring shows the day.
+The ring indicates how much of the day has elapsed. To display battery level instead, set **Ring shows** to *Battery* in Settings → Clock & weather. On a PC without a battery, the ring shows elapsed day progress.
 
 **Weather.** The temperature and an icon are displayed in the bar (to the left of the battery) and on the round clock. Select the bar item to refresh. Data is provided by [Open-Meteo](https://open-meteo.com); no account or key is required.
 
