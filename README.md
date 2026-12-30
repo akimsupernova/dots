@@ -70,10 +70,20 @@ Deployment requires a single command. Day-to-day configuration is handled throug
 
 ### Software
 
-- Arch Linux or a compatible distribution (CachyOS is supported).
+- Arch Linux or an Arch-based distribution (see [Supported Distributions](#supported-distributions)).
 - A standard user account with `sudo` privileges. The installer must not be run as root.
 
 The installer may be run from a TTY on a fresh Arch Linux installation. Upon completion, reboot and start Hyprland from the TTY or from a display manager (see [Installation](#installation)).
+
+### Supported Distributions
+
+| Distribution | Notes |
+| --- | --- |
+| Arch Linux | Primary target. |
+| CachyOS | Supported. |
+| EndeavourOS | Arch-based. |
+| Omarchy | The installer replaces the existing `~/.config/hypr` (a backup is created). Omarchy has its own auto-login setup, so review it before using `--autologin`. |
+| Other Arch-based distributions | Require `pacman`, `/etc/arch-release` and systemd. |
 
 ### Hardware
 
@@ -92,21 +102,11 @@ cd dots
 ./setup install
 ```
 
-If no display manager is present, install one or start Hyprland directly from the TTY.
-
-<details>
-<summary><b>Display manager and installer options</b></summary>
-
-Install and enable SDDM:
-
-```bash
-sudo pacman -S sddm && sudo systemctl enable sddm
-```
-
 Installer options:
 
 ```bash
 ./setup install             # packages + dotfiles
+./setup install --autologin # Install the dotfiles and enable auto-login
 ./setup install --no-deps   # dotfiles only; skip packages
 ./setup install -n          # dry run: preview all actions without making changes
 ./setup install -y          # confirm all prompts automatically
@@ -116,6 +116,47 @@ Installer options:
 ./setup uninstall           # remove the dotfiles and restore the previous backup
 ./setup help
 ```
+
+</details>
+
+### Optional: Automatic Login
+
+The installer can configure SDDM to log in to Hyprland automatically at boot, without a password prompt.
+
+> [!WARNING]
+> With auto-login enabled, anyone who can power on the PC reaches your desktop without a password.
+
+```bash
+./setup install --autologin
+```
+
+<details>
+<summary><b>Auto-login commands and behavior</b></summary>
+
+| Command | Effect |
+| --- | --- |
+| `./setup install --autologin` | Install the dotfiles and enable auto-login |
+| `./setup autologin` | Enable auto-login without reinstalling the dotfiles |
+| `./setup autologin --relogin` | Also log in again automatically after logout |
+| `./setup autologin -n` | Dry run: preview the steps without making changes |
+| `./setup no-autologin` | Remove the auto-login configuration |
+
+`--relogin` can also be combined with `./setup install --autologin`.
+
+What the script does:
+
+1. Installs `sddm` if it is missing.
+2. Enables `sddm.service` and sets `graphical.target` as the default boot target.
+3. Writes `/etc/sddm.conf.d/zz-glassveil-autologin.conf` for the current user with the `hyprland.desktop` session.
+
+Notes:
+
+- A reboot is required for auto-login to take effect.
+- Without `--autologin`, `./setup install` asks whether to enable it (the default is no).
+- Combining `-y` with `--autologin` also replaces another active display manager without asking.
+- Relogin is disabled unless `--relogin` is given.
+- An `[Autologin]` section in `/etc/sddm.conf` overrides this configuration. Remove that section if the script warns about it.
+- `./setup no-autologin` and `./setup uninstall` remove only the file written by the script. SDDM stays installed and enabled.
 
 </details>
 
