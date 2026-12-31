@@ -14,15 +14,33 @@ PanelWindow {
     screen: modelData
     visible: !LockState.locked
 
+    property real hide: Fullscreen.isFull(bar.screen?.name ?? "") ? 1 : 0
+
+    Behavior on hide {
+        NumberAnimation {
+            duration: 420
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: [0.32, 0.72, 0, 1, 1, 1]
+        }
+    }
+
     anchors { top: true; left: true; right: true }
-    margins { top: Theme.gap; left: Theme.gap; right: Theme.gap }
-    implicitHeight: Theme.barHeight
+    margins { left: Theme.gap; right: Theme.gap }
+    implicitHeight: Theme.gap + Theme.barHeight
+    exclusiveZone: Theme.gap + Theme.barHeight
     color: "transparent"
+    mask: Region { item: surface }
+
+    WlrLayershell.layer: WlrLayer.Overlay
 
     WlrLayershell.namespace: "Glassveil Shell Bar"
 
     Rectangle {
-        anchors.fill: parent
+        id: surface
+        y: Theme.gap - bar.hide * (Theme.gap + Theme.barHeight)
+        width: parent.width
+        height: Theme.barHeight
+        visible: bar.hide < 1
         radius: Theme.radius
         color: Theme.tint
 

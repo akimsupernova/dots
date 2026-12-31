@@ -76,7 +76,7 @@ hl.layer_rule({
 
 hl.layer_rule({
     name  = "glassveil-notifications",
-    match = { namespace = "^Glassveil Shell Notifications$" },
+    match = { namespace = "^Glassveil Shell (Notifications|AI Status)$" },
 
     no_anim = true,
 })
