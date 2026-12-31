@@ -48,7 +48,7 @@ PACKAGES=(
   libnotify kvantum kvantum-qt5 curl zenity poppler dconf gsettings-desktop-schemas loupe papers cliphist
   cava playerctl xdg-utils python-pillow python-cryptography libsecret qt6-svg breeze-icons konsole ttf-jetbrains-mono-nerd
   hyprland hyprsunset networkmanager bluez bluez-utils upower ffmpegthumbs vlc vlc-plugin-ffmpeg
-  adwaita-fonts adwaita-icon-theme xdg-desktop-portal-gtk qt6-wayland qt5-wayland pciutils
+  base-devel git adwaita-fonts adwaita-icon-theme xdg-desktop-portal-gtk qt6-wayland qt5-wayland pciutils
 )
 
 info() { printf '\033[1;34m[INFO]\033[0m %s\n' "$*"; }
@@ -215,7 +215,7 @@ trap 'exit 143' TERM HUP
 
 usage() {
   cat <<'USAGE'
-Dotfiles setup (Arch Linux / CachyOS)
+Glassveil dotfiles setup
 
 Usage: ./setup [options] <command>
 
@@ -232,10 +232,10 @@ Commands:
 Options:
   -y, --yes       Answer yes to every question.
   -n, --dry-run   Show what would be done without changing anything.
-  --no-deps       skip package installation, dotfiles only.
+  --no-deps       Skip package installation, dotfiles only.
   --reboot        Reboot when finished.
-  --autologin     Also enable SDDM auto-login during install.
-  --relogin       With auto-login: log in again automatically after logout.
+  --autologin     Enable SDDM auto-login during install.
+  --relogin       Log in again automatically after logout.
 USAGE
 }
 
@@ -448,6 +448,37 @@ enable_multilib() {
   info "[multilib] is enabled."
 }
 
+setup_ggl() {
+  if ! confirm "Install Glassveil Games Launcher?" y; then
+    return 0
+  fi
+
+  step "Installing Glassveil Games Launcher from source"
+  local build_dir
+  build_dir="$(mktemp -d "${TMPDIR:-/tmp}/ggl-build.XXXXXX")"
+  TMP_DIRS+=("$build_dir")
+
+  if ! run_logged git clone --depth 1 https://github.com/akimsupernova/ggl.git "$build_dir/ggl"; then
+    LOG_FROM=""
+    LAST_CMD=""
+    warn "Could not clone Glassveil Games Launcher. Run ./setup deps later to try again."
+    return 0
+  fi
+
+  if ((DRY_RUN)); then
+    run_logged makepkg -si --needed "${PM_FLAGS[@]}"
+    return 0
+  fi
+
+  pushd "$build_dir/ggl" >/dev/null
+  if ! run_logged makepkg -si --needed "${PM_FLAGS[@]}"; then
+    LOG_FROM=""
+    LAST_CMD=""
+    warn "Glassveil Games Launcher could not be built. Run ./setup deps later to try again."
+  fi
+  popd >/dev/null
+}
+
 setup_steam() {
   if pacman -Qq steam >/dev/null 2>&1; then
     info "Steam is already installed."
@@ -524,6 +555,7 @@ post_install() {
 
   setup_ddc
   setup_steam
+  setup_ggl
 }
 
 install_packages() {

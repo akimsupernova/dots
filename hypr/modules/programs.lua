@@ -3,6 +3,6 @@ return {
     fileManager = "dolphin",
     browser     = "firefox",
     editor      = "kate",
-    game        = "steam",
+    game        = "glassveil-games-launcher",
     bashterminal= "konsole",
 }

@@ -16,6 +16,8 @@ Singleton {
     property bool _gamePrevDnd: false
     property bool _gamePrevAwake: false
     property bool _gameRestoring: false
+    property bool _gameAuto: false
+    property var _runningGames: []
 
     readonly property string _runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || "/tmp"
     readonly property string _gameStateFile: root._runtimeDir + "/glassveil-gamemode"
@@ -28,6 +30,27 @@ Singleton {
     property bool _cycling: false
     property bool _primed: false
     property bool _inWindow: false
+
+    function init(): void {}
+
+    IpcHandler {
+        target: "gamemode"
+
+        function started(id: string): void {
+            if (!root._runningGames.includes(id))
+                root._runningGames = [...root._runningGames, id]
+            if (!root.gameMode) {
+                root._gameAuto = true
+                root.gameMode = true
+            }
+        }
+
+        function stopped(id: string): void {
+            root._runningGames = root._runningGames.filter(game => game !== id)
+            if (root._runningGames.length === 0 && root._gameAuto)
+                root.gameMode = false
+        }
+    }
 
     Process {
         running: root.keepAwake
@@ -45,8 +68,9 @@ Singleton {
             if (!root._gameRestoring) {
                 root._gamePrevDnd = Notifs.dnd
                 root._gamePrevAwake = root.keepAwake
-                Quickshell.execDetached(["sh", "-c", 'printf "%s %s" "$1" "$2" > "$3"', "sh",
-                    root._gamePrevDnd ? "1" : "0", root._gamePrevAwake ? "1" : "0", root._gameStateFile])
+                Quickshell.execDetached(["sh", "-c", 'printf "%s %s %s" "$1" "$2" "$3" > "$4"', "sh",
+                    root._gamePrevDnd ? "1" : "0", root._gamePrevAwake ? "1" : "0",
+                    root._gameAuto ? "1" : "0", root._gameStateFile])
                 Sounds.play("gamemode")
                 Quickshell.execDetached(["notify-send", "-a", "Game mode", "-i", "input-gaming",
                     "-h", "string:x-canonical-private-synchronous:game-mode",
@@ -61,6 +85,7 @@ Singleton {
                 'f="$1"; [ -s "$f" ] || powerprofilesctl get > "$f" 2>/dev/null; powerprofilesctl set performance 2>/dev/null',
                 "sh", root._gameProfileFile])
         } else {
+            root._gameAuto = false
             Notifs.dnd = root._gamePrevDnd
             root.keepAwake = root._gamePrevAwake
             Quickshell.execDetached(["hyprctl", "reload"])
@@ -77,10 +102,11 @@ Singleton {
 
         stdout: StdioCollector {
             onStreamFinished: {
-                const m = this.text.trim().match(/^([01]) ([01])$/)
+                const m = this.text.trim().match(/^([01]) ([01])(?: ([01]))?$/)
                 if (!m) return
                 root._gamePrevDnd = m[1] === "1"
                 root._gamePrevAwake = m[2] === "1"
+                root._gameAuto = m[3] === "1"
                 root._gameRestoring = true
                 root.gameMode = true
             }

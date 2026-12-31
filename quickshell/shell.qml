@@ -26,6 +26,7 @@ import qs.modules.overview
 ShellRoot {
     Component.onCompleted: {
         HyprLook.init()
+        Toggles.init()
         UsbMonitor.init()
         NoteStore.init()
         OnlineWallpaper.init()

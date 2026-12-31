@@ -14,7 +14,7 @@ hl.bind("SUPER + V", hl.dsp.window.float({ action = "toggle" }), { description =
 hl.bind("SUPER + O", hl.dsp.exec_cmd("obs"), { description = "App: OBS Studio" })
 hl.bind("SUPER + P", hl.dsp.window.pseudo(), { description = "Window: Pseudo" })
 hl.bind("SUPER + J", hl.dsp.layout("togglesplit"), { description = "Window: Toggle Split" })
-hl.bind("SUPER + X", hl.dsp.exec_cmd(p.game), { description = "App: Steam" })
+hl.bind("SUPER + X", hl.dsp.exec_cmd(p.game), { description = "App: Games Launcher" })
 hl.bind("SUPER + C", hl.dsp.exec_cmd(default_app("editor", p.editor)), { description = "App: Editor" })
 hl.bind("SUPER + L", hl.dsp.exec_cmd("qs ipc call lock lock"), { description = "Window: Lock Screen" })
 hl.bind("SUPER + Tab", hl.dsp.exec_cmd("qs ipc call overview toggle"), { description = "Workspace: Window Overview" })
