@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="quickshell/assets/preview/preview1.png" alt="Glassveil Shell desktop preview" width="100%">
-</p>
-
-<p align="center">
   <img src="quickshell/assets/namecard/glassveilbrand.png" alt="Glassveil logo" width="120">
 </p>
 
@@ -24,6 +20,10 @@
 <p align="center">
   <a href="https://patreon.com/powdurst"><img src="https://img.shields.io/badge/Patreon-Support-F96854?style=for-the-badge&logo=patreon&logoColor=white" alt="Support on Patreon"></a>
   <a href="https://ko-fi.com/akimpng"><img src="https://img.shields.io/badge/Ko--fi-Support_me-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
+</p>
+
+<p align="center">
+  <img src="quickshell/assets/preview/preview1.png" alt="Glassveil Shell desktop preview" width="100%">
 </p>
 
 ---
