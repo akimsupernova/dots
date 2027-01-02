@@ -11,13 +11,15 @@ import qs.services
 Scope {
     id: host
 
-    readonly property bool want: Prefs.aiStatus && Ai.busy
+    readonly property bool asking: SystemTools.pending !== null
+    readonly property bool want: asking || (Prefs.aiStatus && Ai.busy)
     property bool show: false
     property bool remapping: false
     property int secs: 0
     property int frame: 0
 
     readonly property string kind: {
+        if (asking) return "ask"
         if (!Ai.busy) return "idle"
         const s = Ai.streamStatus
         if (s.indexOf("Searching") === 0) return "search"
@@ -32,16 +34,20 @@ Scope {
 
     readonly property var labels: ({
         think: "Thinking", search: "Searching the web", read: "Reading page",
-        image: "Creating image", respond: "Responding"
+        image: "Creating image", respond: "Responding", ask: "Permission needed"
     })
     readonly property var tones: ({
         think: "#ffb070", search: "#6cc4ff", read: "#6cc4ff",
-        image: "#ff6c8a", respond: "#5de6ff"
+        image: "#ff6c8a", respond: "#5de6ff", ask: "#ff8a7e"
     })
 
     readonly property string modelName: (Ai.active && Ai.providers[Ai.active]) ? Ai.modelOf(Ai.active) : ""
     readonly property string detail: {
         const s = Ai.streamStatus
+        if (shownKind === "ask") {
+            const p = SystemTools.pending
+            return p ? p.tool + (p.args === "{}" ? "" : " " + p.args) : ""
+        }
         if (shownKind === "search" && s.indexOf("Searching: ") === 0) return s.slice(11).replace(/…$/, "")
         if (shownKind === "read" && s.indexOf("Reading: ") === 0) return s.slice(9).replace(/…$/, "")
         if (shownKind === "image") {
@@ -51,6 +57,7 @@ Scope {
         return modelName
     }
     readonly property string counter: {
+        if (shownKind === "ask") return ""
         if (shownKind === "respond") {
             const t = Ai.streamText.trim()
             const n = t === "" ? 0 : t.split(/\s+/).length
@@ -119,7 +126,15 @@ Scope {
         implicitHeight: win.edgeTop + Math.round(110 * Theme.u)
         exclusionMode: ExclusionMode.Ignore
         color: "transparent"
-        mask: Region {}
+        mask: Region { item: hit }
+
+        Item {
+            id: hit
+            x: pill.x
+            y: win.dockY
+            width: host.asking ? pill.width : 0
+            height: host.asking ? pill.height : 0
+        }
 
         WlrLayershell.namespace: "Glassveil Shell AI Status"
         WlrLayershell.layer: WlrLayer.Overlay
@@ -311,6 +326,7 @@ Scope {
                                         const set = (f % 2 === 0) ? [1, 3, 4, 5, 7] : [0, 2, 4, 6, 8]
                                         return set.indexOf(i) >= 0 ? 1 : 0.12
                                     }
+                                    case "ask":
                                     case "image":
                                         return ((i + f) % 2 === 0) ? 1 : 0.15
                                     }
@@ -355,6 +371,46 @@ Scope {
                                 font.family: Theme.font
                                 font.pixelSize: Math.round(13 * pill.u)
                                 font.weight: Font.DemiBold
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.topMargin: Math.round(5 * pill.u)
+                            spacing: Math.round(8 * pill.u)
+                            visible: host.asking
+
+                            Repeater {
+                                model: [{ label: "Deny", approve: false }, { label: "Allow", approve: true }]
+
+                                Rectangle {
+                                    id: choice
+
+                                    required property var modelData
+
+                                    Layout.preferredWidth: Math.round(76 * pill.u)
+                                    Layout.preferredHeight: Math.round(26 * pill.u)
+                                    radius: height / 2
+                                    color: choice.modelData.approve ? Theme.accent1 : "#ffffff"
+                                    opacity: area.containsMouse ? 1 : 0.85
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: choice.modelData.label
+                                        color: "#15171c"
+                                        font.family: Theme.font
+                                        font.pixelSize: Math.round(12 * pill.u)
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    MouseArea {
+                                        id: area
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: SystemTools.answer(choice.modelData.approve)
+                                    }
+                                }
                             }
                         }
                     }

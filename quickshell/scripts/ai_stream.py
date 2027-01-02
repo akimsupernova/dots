@@ -8,7 +8,7 @@ Reads ONE line of JSON from stdin:
 Writes one JSON object per line to stdout:
   {"t": "text",  "d": "..."}                       answer text
   {"t": "think", "d": "..."}                       reasoning text (never part of the answer)
-  {"t": "calls", "calls": [...]}                   tool calls (ollama)
+  {"t": "calls", "calls": [...]}                   tool calls
   {"t": "end",   "reason": "stop|length|eof|..."}  stream finished
   {"t": "retry", "status": int, "wait": float}     transient failure, waiting before another attempt
   {"t": "error", "status": int, "msg": "..."}      request failed (terminal)
@@ -124,6 +124,11 @@ class Stream:
         self.filter = ThinkFilter()
         self.reason = ""
         self.calls = []
+        self.said = []
+        self.thought = []
+        self.fragments = {}
+        self.blocks = {}
+        self.parts = []
         self.done = False
         self.seen = False      # saw at least one SSE "data:" line
         self.other = []        # non-SSE lines (a server that ignored stream=true)
@@ -172,18 +177,37 @@ class Stream:
         d = ch.get("delta") or {}
         self.think(d.get("reasoning_content") or d.get("reasoning"))
         self.text(d.get("content"))
+        if isinstance(d.get("content"), str):
+            self.said.append(d["content"])
+        if isinstance(d.get("reasoning_content"), str):
+            self.thought.append(d["reasoning_content"])
+        for part in d.get("tool_calls") or []:
+            call = self.fragments.setdefault(part.get("index", 0), {"id": "", "name": "", "arguments": ""})
+            function = part.get("function") or {}
+            call["id"] = part.get("id") or call["id"]
+            call["name"] = function.get("name") or call["name"]
+            call["arguments"] += function.get("arguments") or ""
         fr = ch.get("finish_reason")
         if fr:
             self.reason = {"length": "length", "stop": "stop"}.get(fr, fr)
 
     def anthropic(self, j):
         t = j.get("type")
-        if t == "content_block_delta":
+        if t == "content_block_start":
+            self.blocks[j.get("index", 0)] = dict(j.get("content_block") or {})
+        elif t == "content_block_delta":
             d = j.get("delta") or {}
+            block = self.blocks.setdefault(j.get("index", 0), {})
             if d.get("type") == "text_delta":
                 self.text(d.get("text"))
+                block["text"] = block.get("text", "") + d.get("text", "")
             elif d.get("type") == "thinking_delta":
                 self.think(d.get("thinking"))
+                block["thinking"] = block.get("thinking", "") + d.get("thinking", "")
+            elif d.get("type") == "signature_delta":
+                block["signature"] = block.get("signature", "") + d.get("signature", "")
+            elif d.get("type") == "input_json_delta":
+                block["partial"] = block.get("partial", "") + d.get("partial_json", "")
         elif t == "message_delta":
             sr = (j.get("delta") or {}).get("stop_reason")
             if sr:
@@ -199,6 +223,7 @@ class Stream:
             die(0, "blocked by Gemini: %s" % pf["blockReason"])
         for c in j.get("candidates") or []:
             for p in (c.get("content") or {}).get("parts") or []:
+                self.parts.append(p)
                 if p.get("thought") is True:
                     self.think(p.get("text"))
                 elif "text" in p:
@@ -259,12 +284,49 @@ class Stream:
             elif "candidates" in it:
                 self.gemini(it)
 
+    def tool_turn(self):
+        if self.kind == "openai" and self.fragments:
+            calls = [self.fragments[i] for i in sorted(self.fragments)]
+            for n, call in enumerate(calls):
+                call["id"] = call["id"] or "call_%d" % n
+            message = {"role": "assistant", "content": "".join(self.said) or None, "tool_calls": [
+                {"id": c["id"], "type": "function",
+                 "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}}
+                for c in calls]}
+            if self.thought:
+                message["reasoning_content"] = "".join(self.thought)
+            return calls, message
+        if self.kind == "anthropic":
+            calls, content = [], []
+            for i in sorted(self.blocks):
+                block = dict(self.blocks[i])
+                partial = block.pop("partial", "")
+                if block.get("type") == "tool_use":
+                    try:
+                        block["input"] = json.loads(partial or "{}")
+                    except ValueError:
+                        block["input"] = {}
+                    calls.append({"id": block["id"], "name": block["name"], "arguments": block["input"]})
+                if block.get("type") != "text" or block.get("text"):
+                    content.append(block)
+            return calls, {"role": "assistant", "content": content}
+        if self.kind == "gemini":
+            calls = [{"id": p["functionCall"].get("id"), "name": p["functionCall"].get("name"),
+                      "arguments": p["functionCall"].get("args") or {}}
+                     for p in self.parts if "functionCall" in p]
+            return calls, {"role": "model", "parts": self.parts}
+        return [], None
+
     def finish(self):
         if not self.seen and self.kind != "ollama" and self.other:
             self.static("".join(self.other))
         self.text("", final=True)
         if self.calls:
             emit({"t": "calls", "calls": self.calls})
+        else:
+            calls, message = self.tool_turn()
+            if calls:
+                emit({"t": "calls", "calls": calls, "message": message})
         reason = self.reason
         if not reason:
             reason = "stop" if self.done else "eof"
